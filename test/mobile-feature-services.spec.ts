@@ -183,6 +183,7 @@ describe("next mobile feature services", () => {
 
   it("marks visible notifications as read for the authenticated user", async () => {
     const prisma = {
+      user: { findUnique: jest.fn().mockResolvedValue({ createdAt: new Date("2026-01-01T00:00:00Z") }) },
       notification: { findFirst: jest.fn().mockResolvedValue({ id: "notif_1" }) },
       notificationReceipt: { upsert: jest.fn().mockResolvedValue({}) }
     };

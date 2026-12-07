@@ -33,7 +33,7 @@ export class NotificationsService {
   async listUserNotifications(userId: string, query: NotificationQueryDto) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
-    const visibleWhere = this.visibleWhere(userId, query);
+    const visibleWhere = await this.visibleWhere(userId, query);
     const [notifications, total] = await this.prisma.$transaction([
       this.prisma.notification.findMany({
         where: visibleWhere,
@@ -51,7 +51,7 @@ export class NotificationsService {
   }
 
   async markRead(userId: string, notificationId: string) {
-    const notification = await this.prisma.notification.findFirst({ where: this.visibleWhere(userId, {}, notificationId) });
+    const notification = await this.prisma.notification.findFirst({ where: await this.visibleWhere(userId, {}, notificationId) });
     if (!notification) throw new ApiException("Notification not found", "NOTIFICATION_NOT_FOUND", HttpStatus.NOT_FOUND);
     await this.prisma.notificationReceipt.upsert({
       where: { notificationId_userId: { notificationId, userId } },
@@ -62,9 +62,10 @@ export class NotificationsService {
   }
 
   async unreadCount(userId: string, category?: string) {
+    const visibleWhere = await this.visibleWhere(userId, { category });
     const count = await this.prisma.notification.count({
       where: {
-        ...this.visibleWhere(userId, { category }),
+        ...visibleWhere,
         receipts: { none: { userId, isRead: true } }
       }
     });
@@ -73,7 +74,7 @@ export class NotificationsService {
 
   async markCategoryRead(userId: string, category: string) {
     const notifications = await this.prisma.notification.findMany({
-      where: this.visibleWhere(userId, { category }),
+      where: await this.visibleWhere(userId, { category }),
       select: { id: true }
     });
     await this.prisma.$transaction(
@@ -90,7 +91,7 @@ export class NotificationsService {
 
   async markAllRead(userId: string) {
     const notifications = await this.prisma.notification.findMany({
-      where: this.visibleWhere(userId, {}),
+      where: await this.visibleWhere(userId, {}),
       select: { id: true }
     });
     await this.prisma.$transaction(
@@ -326,7 +327,15 @@ export class NotificationsService {
     return { deleted: true };
   }
 
-  private visibleWhere(userId: string, query: Partial<NotificationQueryDto>, id?: string): Prisma.NotificationWhereInput {
+  private async visibleWhere(userId: string, query: Partial<NotificationQueryDto>, id?: string): Promise<Prisma.NotificationWhereInput> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { createdAt: true } });
+    // Broadcasts are visible to users who existed when the broadcast was
+    // published. This prevents a newly registered user from inheriting old
+    // "send to everyone" announcements while preserving targeted messages.
+    const allUsersAudience: Prisma.NotificationWhereInput = {
+      audience: NotificationAudience.all_users,
+      createdAt: { gte: user?.createdAt ?? new Date() }
+    };
     return {
       id,
       status: NotificationStatus.published,
@@ -334,7 +343,7 @@ export class NotificationsService {
       type: query.type,
       priority: query.priority,
       OR: [
-        { audience: NotificationAudience.all_users },
+        allUsersAudience,
         { audience: NotificationAudience.user_segment },
         { audience: NotificationAudience.specific_user, targetUserId: userId }
       ]
