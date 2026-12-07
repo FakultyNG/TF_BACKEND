@@ -79,6 +79,7 @@ export type Conversation = {
   lastMessage: string;
   lastMessageAt?: string;
   hasAttachment: boolean;
+  hasUnread?: boolean;
 };
 
 export type ChatMessage = {

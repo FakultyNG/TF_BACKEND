@@ -46,6 +46,7 @@ export class SupportService {
           subject: dto.subject,
           category: dto.category || this.inferCategory(relatedTransaction?.type),
           status: SupportTicketStatus.open,
+          adminReadAt: null,
           relatedTransactionId: relatedTransaction?.id,
           metadata: relatedTransaction
             ? ({
@@ -129,7 +130,7 @@ export class SupportService {
         }
       });
       await this.linkAttachmentsTx(tx, userId, this.attachmentUrls(dto), ticketId, created.id);
-      await tx.supportTicket.update({ where: { id: ticketId }, data: { updatedAt: new Date() } });
+      await tx.supportTicket.update({ where: { id: ticketId }, data: { updatedAt: new Date(), adminReadAt: null } });
       return created;
     });
     return { ticketId, replyId: message.id, messageId: message.id, status: ticket.status };
@@ -199,10 +200,14 @@ export class SupportService {
       },
       orderBy: { updatedAt: "desc" }
     });
-    return {
-      items: users.map((user) => {
+    const items = users.map((user) => {
         const thread = user.supportTickets[0];
         const last = thread?.messages[0];
+        const hasUnread = Boolean(
+          thread &&
+          last?.senderType === SupportMessageSenderType.user &&
+          (!thread.adminReadAt || last.createdAt > thread.adminReadAt)
+        );
         return {
           userId: user.id,
           phoneNumber: user.phoneNumber,
@@ -210,10 +215,36 @@ export class SupportService {
           status: thread?.status ?? "open",
           lastMessage: last?.message ?? "",
           lastMessageAt: last?.createdAt ?? thread?.updatedAt,
-          hasAttachment: Boolean(last?.attachmentUrl || last?.attachments.length)
+          hasAttachment: Boolean(last?.attachmentUrl || last?.attachments.length),
+          hasUnread
         };
-      })
-    };
+      });
+    return { items, unreadCount: items.filter((item) => item.hasUnread).length };
+  }
+
+  async unreadAdminConversationCount() {
+    const tickets = await this.prisma.supportTicket.findMany({
+      where: { status: { not: SupportTicketStatus.closed } },
+      select: {
+        adminReadAt: true,
+        messages: { take: 1, orderBy: { createdAt: "desc" }, select: { senderType: true, createdAt: true } }
+      }
+    });
+    const count = tickets.filter((ticket) => {
+      const last = ticket.messages[0];
+      return last?.senderType === SupportMessageSenderType.user &&
+        (!ticket.adminReadAt || last.createdAt > ticket.adminReadAt);
+    }).length;
+    return { count };
+  }
+
+  async markAdminConversationRead(userId: string) {
+    const now = new Date();
+    const result = await this.prisma.supportTicket.updateMany({
+      where: { userId, status: { not: SupportTicketStatus.closed } },
+      data: { adminReadAt: now }
+    });
+    return { updated: result.count };
   }
 
   async getAdminConversation(userId: string) {

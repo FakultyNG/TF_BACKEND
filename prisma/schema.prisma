@@ -571,6 +571,7 @@ model SupportTicket {
   assignedAdminId      String?
   relatedTransactionId String?
   metadata             Json?
+  adminReadAt          DateTime?
   closedAt             DateTime?
   createdAt            DateTime            @default(now())
   updatedAt            DateTime            @updatedAt

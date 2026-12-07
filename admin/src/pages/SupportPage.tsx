@@ -5,12 +5,12 @@ import type { ChatMessage, Conversation } from "../types";
 
 type Thread = { user: { id: string; phoneNumber: string; profile?: Conversation["profile"] }; messages: ChatMessage[] };
 
-export default function SupportPage({ canReply }: { canReply: boolean }) {
+export default function SupportPage({ canReply, onUnreadCountChange }: { canReply: boolean; onUnreadCountChange?: (count: number) => void }) {
   const [conversations, setConversations] = useState<Conversation[]>([]); const [active, setActive] = useState<Conversation | null>(null);
   const [thread, setThread] = useState<Thread | null>(null); const [search, setSearch] = useState(""); const [message, setMessage] = useState("");
   const [files, setFiles] = useState<File[]>([]); const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const bottom = useRef<HTMLDivElement>(null);
-  const loadList = () => api<{ items: Conversation[] }>(`/admin/support/tickets/conversations/list${search ? `?search=${encodeURIComponent(search)}` : ""}`).then((r) => { setConversations(r.items); if (!active && r.items[0]) setActive(r.items[0]); }).catch((e) => setError(e.message));
-  const loadThread = () => active && api<Thread>(`/admin/support/tickets/conversations/${active.userId}`).then(setThread).catch((e) => setError(e.message));
+  const loadList = () => api<{ items: Conversation[]; unreadCount?: number }>(`/admin/support/tickets/conversations/list${search ? `?search=${encodeURIComponent(search)}` : ""}`).then((r) => { setConversations(r.items); if (!search) onUnreadCountChange?.(r.unreadCount ?? r.items.filter((item) => item.hasUnread).length); if (!active && r.items[0]) setActive(r.items[0]); }).catch((e) => setError(e.message));
+  const loadThread = () => active && api(`/admin/support/tickets/conversations/${active.userId}/read`, { method: "PATCH" }).then(() => api<Thread>(`/admin/support/tickets/conversations/${active.userId}`)).then(setThread).then(() => loadList()).catch((e) => setError(e.message));
   useEffect(() => { const id = setTimeout(loadList, 250); return () => clearTimeout(id); }, [search]);
   useEffect(() => { setThread(null); loadThread(); if (!active) return; const id = setInterval(loadThread, 5000); return () => clearInterval(id); }, [active?.userId]);
   useEffect(() => bottom.current?.scrollIntoView({ behavior: "smooth" }), [thread?.messages.length]);

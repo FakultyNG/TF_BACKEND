@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Get, Param, Patch, Post, Query, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiTags } from "@nestjs/swagger";
 import { UserRole } from "@prisma/client";
@@ -27,6 +27,18 @@ export class AdminSupportController {
   async conversations(@Query("search") search?: string) {
     const data = await this.supportService.listAdminConversations(search?.trim() || undefined);
     return success("Support conversations fetched successfully", data);
+  }
+
+  @Get("conversations/unread-count")
+  async unreadConversationCount() {
+    const data = await this.supportService.unreadAdminConversationCount();
+    return success("Unread support conversations fetched successfully", data);
+  }
+
+  @Patch("conversations/:userId/read")
+  async markConversationRead(@Param("userId") userId: string) {
+    const data = await this.supportService.markAdminConversationRead(userId);
+    return success("Support conversation marked as read successfully", data);
   }
 
   @Get("conversations/:userId")

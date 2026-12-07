@@ -1,4 +1,4 @@
-import { FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
+import { Component, ErrorInfo, FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
 import {
   Bell, ChevronDown, LayoutDashboard, LogOut, Menu, MessageCircle,
   ReceiptText, ScanFace, ShieldCheck, Users, X, Gift
@@ -93,6 +93,7 @@ function Login({ onLogin }: { onLogin: (admin: Admin) => void }) {
 function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => void }) {
   const [section, setSection] = useState<Section>(sectionFromHash());
   const [mobileNav, setMobileNav] = useState(false);
+  const [supportUnread, setSupportUnread] = useState(0);
   const permissions = admin.permissions ?? [];
   const can = (permission: string) => admin.role === "SUPER_ADMIN" || permissions.includes(permission);
   const items = useMemo(() => [
@@ -113,12 +114,22 @@ function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => void }) {
     return () => removeEventListener("hashchange", listener);
   }, [items, section]);
 
+  useEffect(() => {
+    if (!can("support.view")) return;
+    const loadUnread = () => api<{ count: number }>("/admin/support/tickets/conversations/unread-count")
+      .then((result) => setSupportUnread(result.count))
+      .catch(() => undefined);
+    void loadUnread();
+    const id = window.setInterval(loadUnread, 15000);
+    return () => window.clearInterval(id);
+  }, [admin.role, permissions.join("|")]);
+
   const navigate = (next: Section) => { location.hash = next; setSection(next); setMobileNav(false); };
   const page: Record<Section, ReactNode> = {
     dashboard: <DashboardPage />,
     users: <UsersPage canManage={can("users.manage")} canManageKyc={can("kyc.manage")} canDelete={admin.role === "SUPER_ADMIN"} />,
     transactions: <TransactionsPage />,
-    support: <SupportPage canReply={can("support.reply")} />,
+    support: <SupportPage canReply={can("support.reply")} onUnreadCountChange={setSupportUnread} />,
     notifications: <NotificationsPage canSend={can("notifications.send")} />,
     "kyc-settings": <KycSettingsPage />,
     team: <TeamPage />
@@ -132,7 +143,7 @@ function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => void }) {
       {mobileNav && <button className="nav-scrim" onClick={() => setMobileNav(false)} aria-label="Close menu" />}
       <aside className={`sidebar ${mobileNav ? "open" : ""}`}>
         <div className="sidebar-top"><Brand /><button className="icon-button mobile-only" onClick={() => setMobileNav(false)}><X size={20} /></button></div>
-        <nav>{items.map(({ id, label, icon: Icon }) => <button key={id} className={section === id ? "active" : ""} onClick={() => navigate(id)}><Icon size={19} /><span>{label}</span>{id === "support" && <i />}</button>)}</nav>
+        <nav>{items.map(({ id, label, icon: Icon }) => <button key={id} className={section === id ? "active" : ""} onClick={() => navigate(id)}><Icon size={19} /><span>{label}</span>{id === "support" && supportUnread > 0 && <i aria-label={`${supportUnread} unread messages`} />}</button>)}</nav>
         <div className="sidebar-foot">
           <div className="mini-avatar">{(profile?.firstName?.[0] || "A").toUpperCase()}</div>
           <div><strong>{displayName(profile, "Transfa Admin")}</strong><small>{admin.role.replace("_", " ")}</small></div>
@@ -145,10 +156,29 @@ function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => void }) {
           <div><span className="eyebrow">OPERATIONS</span><h1>{title}</h1></div>
           <div className="top-actions"><span className="live-pill"><i /> Live</span><button className="profile-chip"><span>{(profile?.firstName?.[0] || "A").toUpperCase()}</span><ChevronDown size={15} /></button></div>
         </header>
-        <div className="page-content">{page[section]}</div>
+        <div className="page-content"><PageBoundary key={section}>{page[section] ?? page.dashboard}</PageBoundary></div>
       </main>
     </div>
   );
+}
+
+class PageBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("Admin page failed to render", error, info);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return <div className="empty-state"><strong>We couldn’t load this page.</strong><p>Try opening it again from the menu.</p><button className="secondary-button" onClick={() => this.setState({ hasError: false })}>Try again</button></div>;
+    }
+    return this.props.children;
+  }
 }
 
 export function Brand({ inverse = false }: { inverse?: boolean }) {
