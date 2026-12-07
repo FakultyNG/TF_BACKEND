@@ -24,6 +24,7 @@ import { UploadsModule } from "./uploads/uploads.module";
 import { HealthModule } from "./health/health.module";
 import { ResidenceModule } from "./residence/residence.module";
 import { DailyBreadModule } from "./daily-bread/daily-bread.module";
+import { DocsModule } from "./docs/docs.module";
 import { ServeStaticModule } from "@nestjs/serve-static";
 import { join } from "path";
 
@@ -57,6 +58,7 @@ import { join } from "path";
     HealthModule,
     ResidenceModule,
     DailyBreadModule,
+    DocsModule,
     AdminModule
   ]
 })

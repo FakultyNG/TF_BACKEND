@@ -25,6 +25,12 @@ export class DailyBreadController {
     return success("Daily Bread unread counts fetched successfully", await this.dailyBreadService.unreadCounts(user.sub));
   }
 
+  @Get("data-plans")
+  @ApiOperation({ summary: "List demo data plans available for Daily Bread" })
+  async dataPlans() {
+    return success("Demo data plans fetched successfully", this.dailyBreadService.listDataPlans());
+  }
+
   @Get(":id")
   @ApiOperation({ summary: "Get one Daily Bread gift belonging to the authenticated user" })
   async get(@CurrentUser() user: { sub: string }, @Param("id") id: string) {

@@ -83,38 +83,44 @@ export class TransfersController {
   }
 
   @Post("ngn/quote")
+  @ApiOperation({ summary: "Generate an NGN transfer quote", description: "The response includes fee-waiver status and automatic Cash Bread fallback information. The mobile app does not need to show Cash Bread as a payment option." })
   async ngnQuote(@CurrentUser() user: { sub: string }, @Body() dto: NgnTransferQuoteDto) {
     const data = await this.transfersService.quoteNgn(user.sub, dto);
     return success("Transfer quote generated successfully", data);
   }
 
   @Post("ngn/confirm")
+  @ApiOperation({ summary: "Confirm an NGN transfer", description: "Funding is selected automatically by the backend. The deprecated paymentSource field is ignored." })
   async ngnConfirm(@CurrentUser() user: { sub: string }, @Body() dto: ConfirmTransferDto) {
-    const data = await this.transfersService.confirmNgn(user.sub, dto.quoteId, dto.passcode, dto.narration, dto.biometricDeviceId);
+    const data = await this.transfersService.confirmNgn(user.sub, dto.quoteId, dto.passcode, dto.narration, dto.biometricDeviceId, dto.paymentSource);
     return success("Transfer submitted successfully", data);
   }
 
   @Post("usd/quote")
+  @ApiOperation({ summary: "Generate a USD transfer quote", description: "The response includes fee-waiver status and Cash Bread eligibility." })
   async usdQuote(@CurrentUser() user: { sub: string }, @Body() dto: FxTransferQuoteDto) {
     const data = await this.transfersService.quoteFx(user.sub, "USD", dto);
     return success("USD transfer quote generated successfully", data);
   }
 
   @Post("usd/confirm")
+  @ApiOperation({ summary: "Confirm a USD transfer" })
   async usdConfirm(@CurrentUser() user: { sub: string }, @Body() dto: ConfirmTransferDto) {
-    const data = await this.transfersService.confirmFx(user.sub, "USD", dto.quoteId, dto.passcode, dto.purpose, dto.biometricDeviceId);
+    const data = await this.transfersService.confirmFx(user.sub, "USD", dto.quoteId, dto.passcode, dto.purpose, dto.biometricDeviceId, dto.paymentSource);
     return success("USD transfer submitted successfully", data);
   }
 
   @Post("cny/quote")
+  @ApiOperation({ summary: "Generate a CNY transfer quote", description: "The response includes fee-waiver status and Cash Bread eligibility." })
   async cnyQuote(@CurrentUser() user: { sub: string }, @Body() dto: FxTransferQuoteDto) {
     const data = await this.transfersService.quoteFx(user.sub, "CNY", dto);
     return success("CNY transfer quote generated successfully", data);
   }
 
   @Post("cny/confirm")
+  @ApiOperation({ summary: "Confirm a CNY transfer" })
   async cnyConfirm(@CurrentUser() user: { sub: string }, @Body() dto: ConfirmTransferDto) {
-    const data = await this.transfersService.confirmFx(user.sub, "CNY", dto.quoteId, dto.passcode, dto.purpose, dto.biometricDeviceId);
+    const data = await this.transfersService.confirmFx(user.sub, "CNY", dto.quoteId, dto.passcode, dto.purpose, dto.biometricDeviceId, dto.paymentSource);
     return success("CNY transfer submitted successfully", data);
   }
 }

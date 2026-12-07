@@ -477,6 +477,13 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
       if (wallet.balance < debitAmount) {
         throw new ApiException("Insufficient wallet balance", "INSUFFICIENT_BALANCE", HttpStatus.BAD_REQUEST);
       }
+      if (input.feeEntitlementId) {
+        const consumed = await tx.feeEntitlement.updateMany({
+          where: { id: input.feeEntitlementId, userId: input.userId, remainingUses: { gt: 0 } },
+          data: { remainingUses: { decrement: 1 } }
+        });
+        if (!consumed.count) throw new ApiException("Fee gift is no longer available", "FEE_GIFT_UNAVAILABLE", HttpStatus.CONFLICT);
+      }
       const transaction = await tx.transaction.create({
         data: {
           userId: input.userId,
@@ -756,6 +763,7 @@ export interface WalletMutationInput {
   payoutAmount?: number;
   payoutCurrency?: string;
   metadata?: Prisma.InputJsonValue;
+  feeEntitlementId?: string;
 }
 
 type IncomingCreditAssessment =

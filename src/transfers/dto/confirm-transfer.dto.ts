@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
-import { IsNotEmpty, IsOptional, IsString, Matches, ValidateIf } from "class-validator";
+import { IsIn, IsNotEmpty, IsOptional, IsString, Matches, ValidateIf } from "class-validator";
 
 export class ConfirmTransferDto {
   @ApiProperty({ example: "quote_ngn_12345" })
@@ -28,4 +28,9 @@ export class ConfirmTransferDto {
   @IsOptional()
   @IsString()
   purpose?: string;
+
+  @ApiPropertyOptional({ enum: ["main_wallet", "cash_bread"], example: "main_wallet" })
+  @IsOptional()
+  @IsIn(["main_wallet", "cash_bread"])
+  paymentSource?: "main_wallet" | "cash_bread";
 }

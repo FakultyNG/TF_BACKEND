@@ -8,6 +8,11 @@ export interface NgnQuote {
   amount: number;
   fee: number;
   totalDebit: number;
+  feeEntitlementId?: string;
+  feeWaived?: boolean;
+  cashBreadEligible?: boolean;
+  cashBreadReason?: string | null;
+  cashBreadBalance?: number;
   currency: "NGN";
   narration?: string;
   expiresAt: string;
@@ -26,6 +31,11 @@ export interface FxQuote {
   providerFee: number;
   tfFee: number;
   totalNgnDebit: number;
+  feeEntitlementId?: string;
+  feeWaived?: boolean;
+  cashBreadEligible?: boolean;
+  cashBreadReason?: string | null;
+  cashBreadBalance?: number;
   estimatedSettlementTime: string;
   expiresAt: string;
 }

@@ -22,6 +22,9 @@ All third-party provider integrations must happen only on the backend.
 # Residence and Daily Bread
 
 These routes are included in the generated Swagger document at `/api/v1/docs`.
+The browser-friendly integration guide is available at `/api/v1/integration-guide`.
+Locally, this is `http://localhost:4000/api/v1/integration-guide` when the API
+runs on port 4000. The OpenAPI JSON is available at `/api/v1/docs-json`.
 They require a mobile user Bearer token unless marked as admin.
 
 ## Residence
@@ -2973,3 +2976,50 @@ After three unsuccessful NIN/OTP attempts, the error details include `supportReq
 - Reversal attempts are idempotent and are separately recorded as `reversal` transactions with `metadata.category = money_limit_reversal`.
 - `GET /api/v1/admin/transactions/money-limit-reversals` (Finance/Super Admin) returns `{ count, reversalAmount, providerCharges, totalSpend, items }` for dashboard reporting.
 - `MONEY_LIMIT_HOLD_HOURS`, `MONEY_LIMIT_HOLD_SWEEP_MS`, `MONEY_LIMIT_HOLD_SWEEP_ENABLED`, and `MONEY_LIMIT_REVERSAL_FEE` configure the lifecycle.
+## Milestones 4–6: Cash Bread, fee gifts, and demo data
+
+Cash Bread routes:
+
+```text
+GET /api/v1/wallet/cash-bread
+GET /api/v1/wallet/cash-bread/ledger
+POST /api/v1/admin/daily-bread/cash
+```
+
+Cash Bread is a separate NGN wallet. When the main wallet is below the
+admin-configured threshold (₦5,000 by default), the backend automatically uses
+the main wallet first and Cash Bread for the remaining amount. This can include
+transaction fees, and Cash Bread does not expire. Cash Bread is not shown as a
+separate payment option in the mobile UI. Transfer quotes expose
+`cashBreadEligible`, `cashBreadReason`, `cashBreadBalance`, and `threshold`.
+The deprecated `paymentSource` field is ignored during confirmation.
+
+Finance and Super Admin users can manage the threshold:
+
+```text
+GET   /api/v1/admin/cash-bread/threshold
+PATCH /api/v1/admin/cash-bread/threshold
+{ "threshold": 5000 }
+```
+
+Fee gifts are issued with:
+
+```text
+POST /api/v1/admin/daily-bread/fees
+```
+
+They are usage entitlements, not wallet funds. The backend atomically reduces
+`remainingUses` during eligible transfer confirmation and sets the transaction
+fee to zero.
+
+Demo data plans are available through:
+
+```text
+GET  /api/v1/daily-bread/data-plans
+GET  /api/v1/admin/daily-bread/data-plans
+POST /api/v1/admin/daily-bread/data
+```
+
+Demo data gifts use `provider: DEMO` and
+`fulfillmentStatus: SIMULATED`. Their stable IDs are intended to remain valid
+when a future VTU provider adapter is added.

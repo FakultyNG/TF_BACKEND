@@ -11,6 +11,8 @@ import { FX_PAYOUT_PROVIDER, NGN_TRANSFER_PROVIDER } from "../providers/provider
 import { NgnTransferProviderService } from "../providers/transfers/ngn-transfer-provider.interface";
 import { RedisService } from "../redis/redis.service";
 import { WalletService } from "../wallet/wallet.service";
+import { CashBreadService } from "../wallet/cash-bread.service";
+import { FeeEntitlementsService } from "../daily-bread/fee-entitlements.service";
 import { FxTransferQuoteDto } from "./dto/fx-transfer-quote.dto";
 import { NgnTransferQuoteDto } from "./dto/ngn-transfer-quote.dto";
 import { FxQuote, NgnQuote } from "./quote.types";
@@ -32,7 +34,9 @@ export class TransfersService {
     @Inject(NGN_TRANSFER_PROVIDER) private readonly ngnProvider: NgnTransferProviderService,
     @Inject(FX_PAYOUT_PROVIDER) private readonly fxProvider: FxPayoutProviderService,
     @Optional() private readonly biometricsService?: BiometricsService,
-    @Optional() private readonly prisma?: PrismaService
+    @Optional() private readonly prisma?: PrismaService,
+    @Optional() private readonly cashBreadService?: CashBreadService,
+    @Optional() private readonly feeEntitlements?: FeeEntitlementsService
   ) {}
 
   async getBanks() {
@@ -116,10 +120,12 @@ export class TransfersService {
 
   async quoteNgn(userId: string, dto: NgnTransferQuoteDto) {
     await this.walletService.assertDailySendLimit(userId, dto.amount);
-    const balance = await this.walletService.getBalance(userId);
-    const fee = await this.pricingService.calculateNgnTransferFee(dto.amount);
+    const feeEntitlement = this.feeEntitlements ? await this.feeEntitlements.findAvailable(userId, TransactionType.ngn_transfer) : null;
+    const fee = feeEntitlement ? 0 : await this.pricingService.calculateNgnTransferFee(dto.amount);
     const totalDebit = dto.amount + fee;
-    if (balance.balance < totalDebit) {
+    const cashBread = this.cashBreadService ? await this.cashBreadService.eligibility(userId, totalDebit, fee) : null;
+    const mainBalance = (await this.walletService.getBalance(userId)).balance;
+    if (mainBalance < totalDebit && !cashBread?.cashBreadEligible) {
       throw new ApiException("Insufficient wallet balance", "INSUFFICIENT_BALANCE", HttpStatus.BAD_REQUEST);
     }
     const account = await this.ngnProvider.resolveAccount(dto.bankCode, dto.accountNumber);
@@ -135,6 +141,11 @@ export class TransfersService {
       amount: dto.amount,
       fee,
       totalDebit,
+      feeEntitlementId: feeEntitlement?.id,
+      feeWaived: Boolean(feeEntitlement),
+      cashBreadEligible: cashBread?.cashBreadEligible ?? false,
+      cashBreadReason: cashBread?.cashBreadReason ?? "CASH_BREAD_UNAVAILABLE",
+      cashBreadBalance: cashBread?.cashBreadBalance ?? 0,
       currency: "NGN",
       narration: dto.narration,
       expiresAt
@@ -144,6 +155,10 @@ export class TransfersService {
       amount: quote.amount,
       fee: quote.fee,
       totalDebit: quote.totalDebit,
+      feeWaived: quote.feeWaived ?? false,
+      cashBreadEligible: quote.cashBreadEligible ?? false,
+      cashBreadReason: quote.cashBreadReason ?? null,
+      cashBreadBalance: quote.cashBreadBalance ?? 0,
       currency: quote.currency,
       quoteId,
       narration: quote.narration,
@@ -151,16 +166,20 @@ export class TransfersService {
     };
   }
 
-  async confirmNgn(userId: string, quoteId: string, passcode?: string, narration?: string, biometricDeviceId?: string) {
+  async confirmNgn(userId: string, quoteId: string, passcode?: string, narration?: string, biometricDeviceId?: string, paymentSource: "main_wallet" | "cash_bread" = "main_wallet") {
     await this.authorizeTransfer(userId, passcode, biometricDeviceId);
     const quote = await this.getQuote<NgnQuote>(quoteId, userId);
-    const balance = await this.walletService.getBalance(userId);
-    if (balance.balance < quote.totalDebit) {
-      throw new ApiException("Insufficient wallet balance", "INSUFFICIENT_BALANCE", HttpStatus.BAD_REQUEST);
-    }
+    if (this.cashBreadService) {
+      const current = await this.cashBreadService.eligibility(userId, quote.totalDebit, quote.fee);
+      if ((await this.walletService.getBalance(userId)).balance < quote.totalDebit && !current.cashBreadEligible) throw new ApiException("Insufficient wallet balance", "INSUFFICIENT_BALANCE", HttpStatus.BAD_REQUEST);
+    } else if ((await this.walletService.getBalance(userId)).balance < quote.totalDebit) throw new ApiException("Insufficient wallet balance", "INSUFFICIENT_BALANCE", HttpStatus.BAD_REQUEST);
     const senderName = await this.getSenderName(userId);
     const reference = `txn_ngn_${uuid().replace(/-/g, "").slice(0, 12)}`;
-    const debit = await this.walletService.debitWallet({
+    const debit = this.cashBreadService
+      ? await this.cashBreadService.debitForTransfer({
+        userId, amount: quote.amount, fee: quote.fee, totalDebit: quote.totalDebit, type: TransactionType.ngn_transfer, status: TransactionStatus.processing, reference, provider: "pending", description: "NGN transfer", narration: narration || quote.narration, idempotencyKey: `confirm:${quoteId}`, feeEntitlementId: quote.feeEntitlementId, metadata: quote as unknown as Prisma.InputJsonValue
+      })
+      : await this.walletService.debitWallet({
       userId,
       amount: quote.amount,
       fee: quote.fee,
@@ -173,6 +192,7 @@ export class TransfersService {
       narration: narration || quote.narration,
       idempotencyKey: `confirm:${quoteId}`,
       metadata: quote as unknown as Prisma.InputJsonValue
+      ,feeEntitlementId: quote.feeEntitlementId
     });
     try {
       const providerResult = await this.ngnProvider.submitTransfer({
@@ -216,8 +236,13 @@ export class TransfersService {
   async quoteFx(userId: string, payoutCurrency: "USD" | "CNY", dto: FxTransferQuoteDto) {
     const providerQuote = await this.fxProvider.quote({ payoutCurrency, amount: dto.amount });
     await this.walletService.assertDailySendLimit(userId, providerQuote.totalNgnDebit);
-    const balance = await this.walletService.getBalance(userId);
-    if (balance.balance < providerQuote.totalNgnDebit) {
+    const transactionType = payoutCurrency === "USD" ? TransactionType.usd_transfer : TransactionType.cny_transfer;
+    const feeEntitlement = this.feeEntitlements ? await this.feeEntitlements.findAvailable(userId, transactionType) : null;
+    const providerFee = feeEntitlement ? 0 : providerQuote.providerFee;
+    const tfFee = feeEntitlement ? 0 : providerQuote.tfFee;
+    const totalNgnDebit = providerQuote.payoutAmount * providerQuote.fxRate + providerFee + tfFee;
+    const cashBread = this.cashBreadService ? await this.cashBreadService.eligibility(userId, totalNgnDebit, providerFee + tfFee) : null;
+    if ((await this.walletService.getBalance(userId)).balance < totalNgnDebit && !cashBread?.cashBreadEligible) {
       throw new ApiException("Insufficient wallet balance", "INSUFFICIENT_BALANCE", HttpStatus.BAD_REQUEST);
     }
     const quoteId = `quote_${payoutCurrency.toLowerCase()}_${uuid().replace(/-/g, "").slice(0, 12)}`;
@@ -233,9 +258,14 @@ export class TransfersService {
       paymentReference: dto.paymentReference,
       beneficiary: dto.beneficiary,
       fxRate: providerQuote.fxRate,
-      providerFee: providerQuote.providerFee,
-      tfFee: providerQuote.tfFee,
-      totalNgnDebit: providerQuote.totalNgnDebit,
+      providerFee,
+      tfFee,
+      totalNgnDebit,
+      feeEntitlementId: feeEntitlement?.id,
+      feeWaived: Boolean(feeEntitlement),
+      cashBreadEligible: cashBread?.cashBreadEligible ?? false,
+      cashBreadReason: cashBread?.cashBreadReason ?? "CASH_BREAD_UNAVAILABLE",
+      cashBreadBalance: cashBread?.cashBreadBalance ?? 0,
       estimatedSettlementTime: providerQuote.estimatedSettlementTime,
       expiresAt
     };
@@ -243,18 +273,20 @@ export class TransfersService {
     return { quoteId, ...this.toFxQuoteResponse(quote) };
   }
 
-  async confirmFx(userId: string, payoutCurrency: "USD" | "CNY", quoteId: string, passcode?: string, purpose?: string, biometricDeviceId?: string) {
+  async confirmFx(userId: string, payoutCurrency: "USD" | "CNY", quoteId: string, passcode?: string, purpose?: string, biometricDeviceId?: string, paymentSource: "main_wallet" | "cash_bread" = "main_wallet") {
     await this.authorizeTransfer(userId, passcode, biometricDeviceId);
     const quote = await this.getQuote<FxQuote>(quoteId, userId);
     if (quote.payoutCurrency !== payoutCurrency) {
       throw new ApiException("Invalid transfer quote", "INVALID_QUOTE", HttpStatus.BAD_REQUEST);
     }
-    const balance = await this.walletService.getBalance(userId);
-    if (balance.balance < quote.totalNgnDebit) {
-      throw new ApiException("Insufficient wallet balance", "INSUFFICIENT_BALANCE", HttpStatus.BAD_REQUEST);
-    }
+    if (this.cashBreadService) {
+      const current = await this.cashBreadService.eligibility(userId, quote.totalNgnDebit, quote.providerFee + quote.tfFee);
+      if ((await this.walletService.getBalance(userId)).balance < quote.totalNgnDebit && !current.cashBreadEligible) throw new ApiException("Insufficient wallet balance", "INSUFFICIENT_BALANCE", HttpStatus.BAD_REQUEST);
+    } else if ((await this.walletService.getBalance(userId)).balance < quote.totalNgnDebit) throw new ApiException("Insufficient wallet balance", "INSUFFICIENT_BALANCE", HttpStatus.BAD_REQUEST);
     const reference = `txn_${payoutCurrency.toLowerCase()}_${uuid().replace(/-/g, "").slice(0, 12)}`;
-    const debit = await this.walletService.debitWallet({
+    const debit = this.cashBreadService
+      ? await this.cashBreadService.debitForTransfer({ userId, amount: quote.payoutAmount, fee: quote.providerFee + quote.tfFee, totalDebit: quote.totalNgnDebit, type: payoutCurrency === "USD" ? TransactionType.usd_transfer : TransactionType.cny_transfer, status: TransactionStatus.processing, reference, provider: "pending", description: `${payoutCurrency} transfer`, narration: quote.paymentReference, idempotencyKey: `confirm:${quoteId}`, payoutAmount: quote.payoutAmount, payoutCurrency, feeEntitlementId: quote.feeEntitlementId, metadata: quote as unknown as Prisma.InputJsonValue })
+      : await this.walletService.debitWallet({
       userId,
       amount: quote.totalNgnDebit,
       fee: quote.providerFee + quote.tfFee,
@@ -269,6 +301,7 @@ export class TransfersService {
       payoutAmount: quote.payoutAmount,
       payoutCurrency,
       metadata: quote as unknown as Prisma.InputJsonValue
+      ,feeEntitlementId: quote.feeEntitlementId
     });
     try {
       const providerResult = await this.fxProvider.submitPayout({
@@ -333,6 +366,10 @@ export class TransfersService {
       providerFee: quote.providerFee,
       tfFee: quote.tfFee,
       totalNgnDebit: quote.totalNgnDebit,
+      feeWaived: quote.feeWaived ?? false,
+      cashBreadEligible: quote.cashBreadEligible ?? false,
+      cashBreadReason: quote.cashBreadReason ?? null,
+      cashBreadBalance: quote.cashBreadBalance ?? 0,
       estimatedSettlementTime: quote.estimatedSettlementTime,
       expiresAt: quote.expiresAt
     };
@@ -349,7 +386,11 @@ export class TransfersService {
     return wallet.updateTransactionProvider?.(id, providerReference, status);
   }
 
-  private reverseProviderFailure(transactionId: string, reason: string) {
+  private async reverseProviderFailure(transactionId: string, reason: string) {
+    if (this.cashBreadService) {
+      const refunded = await this.cashBreadService.refundTransaction(transactionId, reason);
+      if (refunded) return refunded;
+    }
     const wallet = this.walletService as WalletService & {
       reverseTransaction?: (adminId: string | undefined, transactionId: string, reason: string) => Promise<unknown>;
     };

@@ -147,6 +147,15 @@ Swagger docs:
 http://localhost:4000/api/v1/docs
 ```
 
+Browser-friendly integration guide:
+
+```text
+http://localhost:4000/api/v1/integration-guide
+```
+
+When deployed, use the same path on the backend hostname:
+`https://<your-backend-domain>/api/v1/integration-guide`.
+
 ### Stable outbound IP for Strowallet
 
 Strowallet applies its IP policy to the backend server that calls its API, not

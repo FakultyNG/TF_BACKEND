@@ -185,6 +185,10 @@ model User {
   residence                Residence?
   dailyBreadGifts          DailyBreadGift[]
   createdDailyBreadGifts   DailyBreadGift[] @relation("DailyBreadGiftCreatedBy")
+  cashBreadWallet           CashBreadWallet?
+  cashBreadLedgers          CashBreadLedger[]
+  feeEntitlements           FeeEntitlement[]
+  createdFeeEntitlements    FeeEntitlement[] @relation("FeeEntitlementCreatedBy")
 
   @@index([phoneNumber])
   @@index([role])
@@ -321,6 +325,7 @@ model Transaction {
   giftCardPurchase    GiftCardPurchase?
   supportTickets      SupportTicket[]
   recentBeneficiaries RecentBeneficiary[]
+  cashBreadLedgers   CashBreadLedger[]
 
   @@index([userId])
   @@index([type])
@@ -491,10 +496,69 @@ model DailyBreadGift {
 
   user      User  @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdBy User? @relation("DailyBreadGiftCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  feeEntitlement  FeeEntitlement?
 
   @@index([userId, type, status])
   @@index([createdById])
   @@index([createdAt])
+}
+
+model CashBreadWallet {
+  id        String       @id @default(cuid())
+  userId    String       @unique
+  currency  String       @default("NGN")
+  balance   Int          @default(0)
+  status    WalletStatus @default(active)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  user  User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ledger CashBreadLedger[]
+
+  @@index([status])
+}
+
+model CashBreadLedger {
+  id            String          @id @default(cuid())
+  walletId      String
+  userId        String
+  transactionId String?
+  entryType     LedgerEntryType
+  amount        Int
+  balanceBefore Int
+  balanceAfter  Int
+  reference     String          @unique
+  description   String?
+  metadata      Json?
+  createdAt     DateTime        @default(now())
+
+  wallet      CashBreadWallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transaction Transaction?    @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+
+  @@index([walletId])
+  @@index([userId])
+  @@index([transactionId])
+}
+
+model FeeEntitlement {
+  id            String       @id @default(cuid())
+  userId        String
+  createdById   String?
+  dailyBreadGiftId String?   @unique
+  originalUses  Int
+  remainingUses Int
+  subtitle      String?
+  description   String?
+  transactionTypes String[]  @default([])
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdBy User? @relation("FeeEntitlementCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  dailyBreadGift DailyBreadGift? @relation(fields: [dailyBreadGiftId], references: [id], onDelete: SetNull)
+
+  @@index([userId, remainingUses])
 }
 
 model SupportTicket {

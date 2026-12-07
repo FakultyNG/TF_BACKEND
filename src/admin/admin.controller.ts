@@ -28,6 +28,8 @@ import { UpdateKycStatusDto } from "./dto/update-kyc-status.dto";
 import { UpdateFeeConfigDto } from "./dto/update-fee-config.dto";
 import { UpdateGiftCardProductStatusDto } from "./dto/update-gift-card-product-status.dto";
 import { AdminService } from "./admin.service";
+import { CashBreadService } from "../wallet/cash-bread.service";
+import { UpdateCashBreadThresholdDto } from "./dto/update-cash-bread-threshold.dto";
 
 @ApiTags("Admin")
 @Controller("admin")
@@ -39,7 +41,8 @@ export class AdminController {
     private readonly walletService: WalletService,
     private readonly transfersService: TransfersService,
     private readonly giftCardsService: GiftCardsService,
-    private readonly pricingService: PricingService
+    private readonly pricingService: PricingService,
+    private readonly cashBreadService: CashBreadService
   ) {}
 
   @Post("auth/login")
@@ -327,6 +330,22 @@ export class AdminController {
   async updateFee(@CurrentUser() admin: { sub: string }, @Param("key") key: FeeConfigKey, @Body() dto: UpdateFeeConfigDto) {
     const data = await this.pricingService.updateConfig(admin.sub, key, dto.config);
     return success("Fee config updated successfully", data);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(AdminJwtAuthGuard, RolesGuard)
+  @Roles(UserRole.FINANCE, UserRole.SUPER_ADMIN)
+  @Get("cash-bread/threshold")
+  async cashBreadThreshold() {
+    return success("Cash Bread threshold fetched successfully", { threshold: await this.cashBreadService.getThreshold() });
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(AdminJwtAuthGuard, RolesGuard)
+  @Roles(UserRole.FINANCE, UserRole.SUPER_ADMIN)
+  @Patch("cash-bread/threshold")
+  async updateCashBreadThreshold(@CurrentUser() admin: { sub: string }, @Body() dto: UpdateCashBreadThresholdDto) {
+    return success("Cash Bread threshold updated successfully", await this.cashBreadService.updateThreshold(admin.sub, dto.threshold));
   }
 
   @ApiBearerAuth()
