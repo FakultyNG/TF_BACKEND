@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Post, Query, UseGuards } from "@nestjs/common";
+import { Controller, Get, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { success } from "../common/api-response";
@@ -35,6 +35,12 @@ export class DailyBreadController {
   @ApiOperation({ summary: "Get one Daily Bread gift belonging to the authenticated user" })
   async get(@CurrentUser() user: { sub: string }, @Param("id") id: string) {
     return success("Daily Bread gift fetched successfully", await this.dailyBreadService.getForUser(user.sub, id));
+  }
+
+  @Patch(":id/open")
+  @ApiOperation({ summary: "Mark a Daily Bread gift as opened", description: "Marks the gift and its related Daily Bread notification as read, then returns the refreshed gift and unread counts." })
+  async open(@CurrentUser() user: { sub: string }, @Param("id") id: string) {
+    return success("Daily Bread gift opened successfully", await this.dailyBreadService.openForUser(user.sub, id));
   }
 
   @Post(":id/confirm-residence")

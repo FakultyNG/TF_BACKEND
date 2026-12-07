@@ -57,7 +57,7 @@ export class DailyBreadService {
   async unreadCounts(userId: string) {
     const grouped = await this.prisma.dailyBreadGift.groupBy({
       by: ["type"],
-      where: { userId, status: { in: [DailyBreadGiftStatus.available, DailyBreadGiftStatus.address_required] } },
+      where: { userId, openedAt: null, status: { in: [DailyBreadGiftStatus.available, DailyBreadGiftStatus.address_required] } },
       _count: { _all: true }
     });
     return Object.values(DailyBreadGiftType).reduce<Record<string, number>>((result, type) => {
@@ -74,6 +74,14 @@ export class DailyBreadService {
     const gift = await this.prisma.dailyBreadGift.findFirst({ where: { id, userId } });
     if (!gift) throw new ApiException("Daily Bread gift not found", "DAILY_BREAD_GIFT_NOT_FOUND", HttpStatus.NOT_FOUND);
     return this.toGiftResponse(gift);
+  }
+
+  async openForUser(userId: string, id: string) {
+    const gift = await this.prisma.dailyBreadGift.findFirst({ where: { id, userId } });
+    if (!gift) throw new ApiException("Daily Bread gift not found", "DAILY_BREAD_GIFT_NOT_FOUND", HttpStatus.NOT_FOUND);
+    const updated = await this.prisma.dailyBreadGift.update({ where: { id }, data: { openedAt: gift.openedAt ?? new Date() } });
+    await this.notifications.markDailyBreadGiftRead(userId, id);
+    return { gift: this.toGiftResponse(updated), unreadCounts: await this.unreadCounts(userId) };
   }
 
   async confirmResidence(userId: string, id: string) {
@@ -236,7 +244,7 @@ export class DailyBreadService {
     return { residenceId: residence.id, addressLine: residence.addressLine, postalCode: residence.postalCode, city: residence.city, state: residence.state, landmark: residence.landmark, country: residence.country };
   }
 
-  private toGiftResponse(gift: { id: string; userId: string; type: DailyBreadGiftType; status: DailyBreadGiftStatus; title: string; subtitle: string | null; description: string; metadata: Prisma.JsonValue | null; residenceSnapshot: Prisma.JsonValue | null; addressConfirmedAt: Date | null; createdAt: Date; updatedAt: Date }) {
-    return { id: gift.id, userId: gift.userId, type: gift.type, status: gift.status, title: gift.title, subtitle: gift.subtitle, description: gift.description, metadata: gift.metadata, residenceSnapshot: gift.residenceSnapshot, addressConfirmedAt: gift.addressConfirmedAt, createdAt: gift.createdAt, updatedAt: gift.updatedAt };
+  private toGiftResponse(gift: { id: string; userId: string; type: DailyBreadGiftType; status: DailyBreadGiftStatus; title: string; subtitle: string | null; description: string; metadata: Prisma.JsonValue | null; residenceSnapshot: Prisma.JsonValue | null; addressConfirmedAt: Date | null; openedAt: Date | null; createdAt: Date; updatedAt: Date }) {
+    return { id: gift.id, userId: gift.userId, type: gift.type, status: gift.status, title: gift.title, subtitle: gift.subtitle, description: gift.description, metadata: gift.metadata, residenceSnapshot: gift.residenceSnapshot, addressConfirmedAt: gift.addressConfirmedAt, openedAt: gift.openedAt, createdAt: gift.createdAt, updatedAt: gift.updatedAt };
   }
 }

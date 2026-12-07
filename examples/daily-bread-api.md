@@ -32,11 +32,13 @@ GET  /daily-bread?type=grocery
 GET  /daily-bread/:id
 GET  /daily-bread/unread-counts
 POST /daily-bread/:id/confirm-residence
+PATCH /daily-bread/:id/open
 ```
 
 The `GET /daily-bread` response includes `residence.exists`, `items`, and `sections`. Grocery items without a residence have `status: address_required`.
 
 After saving a residence, call `POST /daily-bread/:id/confirm-residence` to attach an immutable residence snapshot to that grocery gift.
+When the mobile app opens a gift, call `PATCH /daily-bread/:id/open` to mark the gift and its related notification as read and refresh unread counts.
 
 ## Admin grocery issuance
 

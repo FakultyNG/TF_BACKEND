@@ -1,0 +1,1 @@
+ALTER TABLE "DailyBreadGift" ADD COLUMN "openedAt" TIMESTAMP(3);

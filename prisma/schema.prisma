@@ -490,6 +490,7 @@ model DailyBreadGift {
   metadata          Json?
   residenceSnapshot Json?
   addressConfirmedAt DateTime?
+  openedAt          DateTime?
   cancelledAt       DateTime?
   createdAt         DateTime             @default(now())
   updatedAt         DateTime             @updatedAt

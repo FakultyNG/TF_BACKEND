@@ -105,6 +105,19 @@ export class NotificationsService {
     return { updated: true, count: notifications.length };
   }
 
+  async markDailyBreadGiftRead(userId: string, giftId: string) {
+    const notifications = await this.prisma.notification.findMany({
+      where: { targetUserId: userId, type: "daily_bread_received", deepLink: { contains: giftId } },
+      select: { id: true }
+    });
+    await this.prisma.$transaction(notifications.map((notification) => this.prisma.notificationReceipt.upsert({
+      where: { notificationId_userId: { notificationId: notification.id, userId } },
+      create: { notificationId: notification.id, userId, isRead: true, readAt: new Date() },
+      update: { isRead: true, readAt: new Date() }
+    })));
+    return { updated: true, count: notifications.length };
+  }
+
   async registerDeviceToken(userId: string, dto: RegisterDeviceTokenDto) {
     await this.prisma.userDeviceToken.upsert({
       where: { userId_deviceId: { userId, deviceId: dto.deviceId } },

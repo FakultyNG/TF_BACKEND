@@ -47,9 +47,14 @@ GET  /api/v1/daily-bread?type=grocery
 GET  /api/v1/daily-bread/:id
 GET  /api/v1/daily-bread/unread-counts
 POST /api/v1/daily-bread/:id/confirm-residence
+PATCH /api/v1/daily-bread/:id/open
 ```
 
 `GET /daily-bread` returns the user's gifts, grouped sections, and whether a
+gift is unread. After opening a gift, call `PATCH /api/v1/daily-bread/:id/open`
+to mark the gift and its related Daily Bread notification as read; the response
+includes refreshed unread counts. Push payloads continue to include the
+`transfa://daily-bread/{type}/{giftId}` deep link.
 residence exists. A grocery gift without a residence has
 `status: address_required`. Confirming residence stores an address snapshot
 on the gift.
