@@ -35,6 +35,7 @@ DELETE /residence</pre>
   <pre>GET  /daily-bread
 GET  /daily-bread/:id
 GET  /daily-bread/unread-counts
+PATCH /daily-bread/:id/open
 POST /daily-bread/:id/confirm-residence</pre>
   <p>The response contains grocery, cash, data, and fee sections. Gift notifications use deep links such as <code>transfa://daily-bread/grocery/{giftId}</code>.</p>
 
