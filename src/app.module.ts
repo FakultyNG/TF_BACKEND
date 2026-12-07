@@ -22,6 +22,8 @@ import { CashDropModule } from "./cash-drop/cash-drop.module";
 import { WebhooksModule } from "./webhooks/webhooks.module";
 import { UploadsModule } from "./uploads/uploads.module";
 import { HealthModule } from "./health/health.module";
+import { ResidenceModule } from "./residence/residence.module";
+import { DailyBreadModule } from "./daily-bread/daily-bread.module";
 import { ServeStaticModule } from "@nestjs/serve-static";
 import { join } from "path";
 
@@ -53,6 +55,8 @@ import { join } from "path";
     WebhooksModule,
     UploadsModule,
     HealthModule,
+    ResidenceModule,
+    DailyBreadModule,
     AdminModule
   ]
 })

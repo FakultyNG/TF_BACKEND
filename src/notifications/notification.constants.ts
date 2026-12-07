@@ -1,4 +1,4 @@
-export const NOTIFICATION_CATEGORIES = ["system", "transactions", "transaction", "update", "security", "support", "promotion", "app_update"] as const;
+export const NOTIFICATION_CATEGORIES = ["system", "transactions", "transaction", "update", "security", "support", "promotion", "app_update", "daily_bread"] as const;
 export const NOTIFICATION_PRIORITIES = ["low", "normal", "high", "critical"] as const;
 export const NOTIFICATION_TYPES = [
   "app_update",
@@ -17,5 +17,6 @@ export const NOTIFICATION_TYPES = [
   "support_reply",
   "security_alert",
   "promotion",
-  "promotional"
+  "promotional",
+  "daily_bread_received"
 ] as const;

@@ -17,6 +17,58 @@ The Flutter app must NOT call:
 
 All third-party provider integrations must happen only on the backend.
 
+---
+
+# Residence and Daily Bread
+
+These routes are included in the generated Swagger document at `/api/v1/docs`.
+They require a mobile user Bearer token unless marked as admin.
+
+## Residence
+
+```text
+GET    /api/v1/residence
+POST   /api/v1/residence
+PATCH  /api/v1/residence
+DELETE /api/v1/residence
+```
+
+`POST` and `PATCH` accept `addressLine`, `postalCode`, `city`, `state`,
+`landmark`, and `country`. The residence is used for grocery delivery.
+
+## User Daily Bread
+
+```text
+GET  /api/v1/daily-bread
+GET  /api/v1/daily-bread?type=grocery
+GET  /api/v1/daily-bread/:id
+GET  /api/v1/daily-bread/unread-counts
+POST /api/v1/daily-bread/:id/confirm-residence
+```
+
+`GET /daily-bread` returns the user's gifts, grouped sections, and whether a
+residence exists. A grocery gift without a residence has
+`status: address_required`. Confirming residence stores an address snapshot
+on the gift.
+
+## Admin grocery issuance
+
+Admin routes require the `daily_bread.view` or `daily_bread.manage` permission:
+
+```text
+GET  /api/v1/admin/daily-bread
+GET  /api/v1/admin/daily-bread/:id
+POST /api/v1/admin/daily-bread/grocery
+POST /api/v1/admin/daily-bread/:id/cancel
+```
+
+The grocery request contains `title`, optional `subtitle`, `description`,
+`audience`, and `userIds` when `audience` is `specific_users`. Use
+`audience: all_users` to issue the gift to all active customer accounts.
+
+Each issued gift creates a `daily_bread_received` notification with a deep link
+of the form `transfa://daily-bread/grocery/{giftId}`.
+
 ## Provider Integration Policy
 
 Lync is the backend provider integration for DVA, wallet funding verification, NGN bank/account validation, NGN transfer submission, FX quotes, and USD/CNY payouts when `LYNC_ENABLED=true`.

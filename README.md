@@ -47,6 +47,7 @@ NestJS backend for TRANSFA mobile and admin APIs from `API_CONTRACT.md`.
 31. Support ticket file attachments
 32. Cloudinary-backed uploads for profile images, KYC selfies, support attachments, and notification images
 33. Firebase Cloud Messaging device token registration and push delivery
+34. Residence storage and grocery Daily Bread gifts with admin issuance and delivery-address confirmation
 
 ## Admin Scope
 

@@ -130,6 +130,23 @@ enum CashDropProfileStatus {
   disabled
 }
 
+enum DailyBreadGiftType {
+  grocery
+  cash
+  data
+  fees
+}
+
+enum DailyBreadGiftStatus {
+  available
+  address_required
+  address_confirmed
+  processing
+  delivered
+  cancelled
+  expired
+}
+
 model User {
   id           String       @id @default(cuid())
   phoneNumber  String       @unique
@@ -165,6 +182,9 @@ model User {
   supportAttachments       SupportAttachment[]
   deviceTokens             UserDeviceToken[]
   adminProfile             AdminProfile?
+  residence                Residence?
+  dailyBreadGifts          DailyBreadGift[]
+  createdDailyBreadGifts   DailyBreadGift[] @relation("DailyBreadGiftCreatedBy")
 
   @@index([phoneNumber])
   @@index([role])
@@ -435,6 +455,46 @@ model Profile {
   updatedAt       DateTime  @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Residence {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  addressLine String
+  postalCode  String
+  city        String
+  state       String
+  landmark    String
+  country     String
+  isDefault   Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model DailyBreadGift {
+  id                String               @id @default(cuid())
+  userId            String
+  createdById       String?
+  type              DailyBreadGiftType
+  status            DailyBreadGiftStatus @default(available)
+  title             String
+  subtitle          String?
+  description       String
+  metadata          Json?
+  residenceSnapshot Json?
+  addressConfirmedAt DateTime?
+  cancelledAt       DateTime?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  user      User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdBy User? @relation("DailyBreadGiftCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([userId, type, status])
+  @@index([createdById])
+  @@index([createdAt])
 }
 
 model SupportTicket {

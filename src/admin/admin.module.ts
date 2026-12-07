@@ -18,9 +18,10 @@ import { AdminSupportController } from "./admin-support.controller";
 import { AdminUsersExtraController } from "./admin-users-extra.controller";
 import { AdminAccessController } from "./admin-access.controller";
 import { AdminPermissionsGuard } from "../auth/guards/admin-permissions.guard";
+import { DailyBreadModule } from "../daily-bread/daily-bread.module";
 
 @Module({
-  imports: [AuthModule, UsersModule, KycModule, WalletModule, TransfersModule, GiftCardsModule, PricingModule, SupportModule, ProfileModule, BiometricsModule, NotificationsModule],
+  imports: [AuthModule, UsersModule, KycModule, WalletModule, TransfersModule, GiftCardsModule, PricingModule, SupportModule, ProfileModule, BiometricsModule, NotificationsModule, DailyBreadModule],
   controllers: [AdminController, AdminAccessController, AdminSupportController, AdminUsersExtraController, AdminNotificationsController],
   providers: [AdminService, AdminBootstrapService, AdminPermissionsGuard]
 })
