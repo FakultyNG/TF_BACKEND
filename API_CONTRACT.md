@@ -2940,10 +2940,13 @@ This endpoint is restricted to `SUPER_ADMIN` and is irreversible. It hard-delete
 
 ### NIN upgrade verification
 
-`POST /api/v1/kyc/nin/verify` verifies the NIN and applies one of two rules:
+`POST /api/v1/kyc/nin/verify` verifies the NIN and sends an OTP when any one of these conditions is satisfied:
 
-- If the NIN, verified BVN and Transfa account phone numbers are identical, it returns `otpRequired: true`, `otpReference`, and `maskedPhone`. The client opens `/identity/verify-nin`.
-- Otherwise, at least two normalized names must match regardless of order and the NIN photograph must match the CashDrop/profile face at `NIN_FACE_MATCH_THRESHOLD` (minimum/default `50`). Successful verification upgrades a Citizen user to Captain.
+- Any normalized NIN name token matches a name token returned for the verified BVN.
+- Any normalized NIN name token matches the Transfer user's first or last name.
+- The phone number returned by the NIN provider matches the Transfer account phone number.
+
+The OTP is sent to the phone number returned by the NIN provider, not automatically to the Transfer account phone. CashDrop/profile face matching is not required for NIN verification. After OTP confirmation, the NIN is saved and a Citizen user is upgraded to Captain.
 
 `POST /api/v1/kyc/nin/otp/confirm`
 

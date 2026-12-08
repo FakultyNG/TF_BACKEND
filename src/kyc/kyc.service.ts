@@ -236,15 +236,27 @@ export class KycService {
     if (!result.ninVerified) {
       await this.throwNinFailure(userId, "NIN could not be verified", "NIN_NOT_VERIFIED");
     }
-    const phoneMatches = samePhone(user.phoneNumber, record.phoneNumber, result.phoneNumber);
-    if (phoneMatches) {
-      const challenge = await this.otpService.sendOtp(user.phoneNumber, "nin_verification");
+    const bvnName = [record.firstName, record.middleName, record.lastName].filter(Boolean).join(" ");
+    const transferName = [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(" ");
+    const ninName = [result.firstName, result.middleName, result.lastName].filter(Boolean).join(" ");
+    const nameMatches = anyNameMatches(ninName, bvnName) || anyNameMatches(ninName, transferName);
+    const phoneMatches = samePhone(user.phoneNumber, result.phoneNumber);
+    if (nameMatches || phoneMatches) {
+      const ninPhone = result.phoneNumber?.trim();
+      if (!ninPhone) {
+        throw new ApiException(
+          "The NIN record does not contain a phone number for OTP verification",
+          "NIN_PHONE_UNAVAILABLE",
+          HttpStatus.UNPROCESSABLE_ENTITY
+        );
+      }
+      const challenge = await this.otpService.sendOtp(ninPhone, "nin_verification");
       const pending: PendingNinVerification = {
         userId,
         recordId: record.id,
         ninHash,
         result,
-        phoneNumber: user.phoneNumber
+        phoneNumber: ninPhone
       };
       await this.redis.setJson(
         `nin-pending:${userId}:${challenge.otpReference}`,
@@ -259,25 +271,12 @@ export class KycService {
       };
     }
 
-    const accountName = [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(" ");
-    const ninName = [result.firstName, result.middleName, result.lastName].filter(Boolean).join(" ");
-    const namesMatch = atLeastTwoNamesMatch(accountName, ninName);
-    const configuredThreshold = Number(this.config.get<string>("NIN_FACE_MATCH_THRESHOLD", "50"));
-    const faceThreshold = Number.isFinite(configuredThreshold)
-      ? Math.min(100, Math.max(50, configuredThreshold))
-      : 50;
-    const face = user.profile?.profileImageUrl && result.imageUrl
-      ? await this.cashDropService.matchProfileImages(user.profile.profileImageUrl, result.imageUrl, faceThreshold)
-      : { matched: false, confidence: 0, threshold: faceThreshold };
-    if (!namesMatch || !face.matched) {
-      await this.throwNinFailure(
-        userId,
-        !namesMatch ? "The NIN name does not match this Transfa account" : "The NIN photograph does not match the account face shot",
-        !namesMatch ? "NIN_NAME_MISMATCH" : "NIN_FACE_MISMATCH",
-        { namesMatch, faceMatch: face.matched, confidence: face.confidence, threshold: face.threshold }
-      );
-    }
-    return this.completeNinVerification(userId, record.id, ninHash, result, user.accountTier, user.profile?.email);
+    await this.throwNinFailure(
+      userId,
+      "The NIN name or phone number does not match this Transfa account",
+      "NIN_IDENTITY_MISMATCH",
+      { nameMatches, phoneMatches }
+    );
   }
 
   async confirmNinOtp(userId: string, otpReference: string, otp: string) {
@@ -573,10 +572,9 @@ export class KycService {
   }
 }
 
-function atLeastTwoNamesMatch(first: string, second: string) {
-  const left = nameTokens(first);
+function anyNameMatches(first: string, second: string) {
   const right = new Set(nameTokens(second));
-  return left.filter((token) => right.has(token)).length >= 2;
+  return nameTokens(first).some((token) => right.has(token));
 }
 
 function nameTokens(value: string) {
