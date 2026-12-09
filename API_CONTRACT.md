@@ -2940,13 +2940,14 @@ This endpoint is restricted to `SUPER_ADMIN` and is irreversible. It hard-delete
 
 ### NIN upgrade verification
 
-`POST /api/v1/kyc/nin/verify` verifies the NIN and sends an OTP when any one of these conditions is satisfied:
+`POST /api/v1/kyc/nin/verify` evaluates NIN verification in strict priority order:
 
-- Any normalized NIN name token matches a name token returned for the verified BVN.
-- Any normalized NIN name token matches the Transfer user's first or last name.
-- The phone number returned by the NIN provider matches the Transfer account phone number.
+1. If the NIN phone matches the Transfer phone, it returns `otpRequired: true`; the OTP is sent to the NIN phone and successful confirmation records a **100%** score.
+2. If phone matching fails and at least two normalized NIN name tokens match the verified BVN names, verification completes immediately with no OTP and a **50%** score.
+3. If the two-name BVN match fails and exactly one normalized NIN name token matches a verified BVN name, verification completes immediately with no OTP and a **30%** score.
+4. If the previous checks fail and at least two normalized NIN name tokens match the Transfer profile names, verification completes immediately with no OTP and a **30%** score.
 
-The OTP is sent to the phone number returned by the NIN provider, not automatically to the Transfer account phone. CashDrop/profile face matching is not required for NIN verification. After OTP confirmation, the NIN is saved and a Citizen user is upgraded to Captain.
+The name checks are order-independent and use distinct normalized first, middle, and last-name tokens. The lower-priority checks are not evaluated after a higher-priority check succeeds. CashDrop/profile face matching is not required for NIN verification. For the 50% and 30% paths, the backend stores the score and creates an admin warning/risk notification. If all four paths fail, the response includes `supportRequired: true` and the support-chat preset `I need help with NIN verification.` After successful verification, the NIN is saved and a Citizen user is upgraded to Captain.
 
 `POST /api/v1/kyc/nin/otp/confirm`
 

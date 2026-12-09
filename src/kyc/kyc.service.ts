@@ -1,6 +1,6 @@
 import { HttpStatus, Inject, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { KycStatus, Prisma } from "@prisma/client";
+import { KycStatus, NotificationAudience, NotificationStatus, Prisma } from "@prisma/client";
 import { v4 as uuid } from "uuid";
 import { ApiException } from "../common/errors/api.exception";
 import { sha256 } from "../common/utils/hash.util";
@@ -14,6 +14,7 @@ import { CloudinaryService } from "../uploads/cloudinary.service";
 import { AdminUpdateKycDto } from "../admin/dto/admin-update-kyc.dto";
 import { OtpService } from "../otp/otp.service";
 import { NinVerificationResult } from "../providers/interfaces/kyc-provider.interface";
+import { NotificationsService } from "../notifications/notifications.service";
 
 type PendingNinVerification = {
   userId: string;
@@ -21,6 +22,8 @@ type PendingNinVerification = {
   ninHash: string;
   result: NinVerificationResult;
   phoneNumber: string;
+  verificationScore: 100 | 50 | 30;
+  verificationRoute: string;
 };
 
 @Injectable()
@@ -33,6 +36,7 @@ export class KycService {
     private readonly cashDropService: CashDropService,
     private readonly cloudinaryService: CloudinaryService,
     private readonly otpService: OtpService,
+    private readonly notificationsService: NotificationsService,
     @Inject(KYC_PROVIDER) private readonly kycProvider: KycProvider,
     @Inject(SELFIE_KYC_PROVIDER) private readonly selfieKycProvider: KycProvider
   ) {}
@@ -239,9 +243,10 @@ export class KycService {
     const bvnName = [record.firstName, record.middleName, record.lastName].filter(Boolean).join(" ");
     const transferName = [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(" ");
     const ninName = [result.firstName, result.middleName, result.lastName].filter(Boolean).join(" ");
-    const nameMatches = anyNameMatches(ninName, bvnName) || anyNameMatches(ninName, transferName);
+    const bvnNameMatches = matchingNameCount(ninName, bvnName);
+    const transferNameMatches = matchingNameCount(ninName, transferName);
     const phoneMatches = samePhone(user.phoneNumber, result.phoneNumber);
-    if (nameMatches || phoneMatches) {
+    if (phoneMatches) {
       const ninPhone = result.phoneNumber?.trim();
       if (!ninPhone) {
         throw new ApiException(
@@ -256,7 +261,9 @@ export class KycService {
         recordId: record.id,
         ninHash,
         result,
-        phoneNumber: ninPhone
+        phoneNumber: ninPhone,
+        verificationScore: 100,
+        verificationRoute: "phone_match_otp"
       };
       await this.redis.setJson(
         `nin-pending:${userId}:${challenge.otpReference}`,
@@ -267,15 +274,32 @@ export class KycService {
         ninVerified: false,
         otpRequired: true,
         otpReference: challenge.otpReference,
-        maskedPhone: maskPhone(user.phoneNumber)
+        maskedPhone: maskPhone(ninPhone),
+        verificationScore: 100
       };
     }
 
-    await this.throwNinFailure(
-      userId,
-      "The NIN name or phone number does not match this Transfa account",
+    if (bvnNameMatches >= 2) {
+      return this.completeNinVerification(userId, record.id, ninHash, result, user.accountTier, user.profile?.email, 50, "bvn_two_name_match");
+    }
+    if (bvnNameMatches === 1) {
+      return this.completeNinVerification(userId, record.id, ninHash, result, user.accountTier, user.profile?.email, 30, "bvn_one_name_match");
+    }
+    if (transferNameMatches >= 2) {
+      return this.completeNinVerification(userId, record.id, ninHash, result, user.accountTier, user.profile?.email, 30, "transfer_two_name_match");
+    }
+    throw new ApiException(
+      "The NIN could not be matched to your account",
       "NIN_IDENTITY_MISMATCH",
-      { nameMatches, phoneMatches }
+      HttpStatus.UNPROCESSABLE_ENTITY,
+      {
+        bvnNameMatches,
+        transferNameMatches,
+        phoneMatches,
+        supportRequired: true,
+        supportMessage: "I need help with NIN verification.",
+        supportChatPreset: "I need help with NIN verification."
+      }
     );
   }
 
@@ -303,7 +327,9 @@ export class KycService {
       pending.ninHash,
       pending.result,
       user.accountTier,
-      user.profile?.email
+      user.profile?.email,
+      pending.verificationScore,
+      pending.verificationRoute
     );
   }
 
@@ -331,7 +357,9 @@ export class KycService {
     ninHash: string,
     result: NinVerificationResult,
     currentTier: string,
-    existingEmail?: string | null
+    existingEmail?: string | null,
+    verificationScore: 100 | 50 | 30 = 100,
+    verificationRoute = "phone_match_otp"
   ) {
     const [record, profile] = await Promise.all([
       this.prisma.kycRecord.findUnique({ where: { id: recordId }, select: { metadata: true } }),
@@ -365,15 +393,41 @@ export class KycService {
         data: { accountTier: currentTier === "prime" ? "prime" : "captain" }
       }),
       this.prisma.auditLog.create({
-        data: { actorId: userId, actorType: "user", action: "NIN_VERIFIED_TIER_UPGRADED", entityType: "KycRecord", entityId: recordId, metadata: { accountTier: currentTier === "prime" ? "prime" : "captain" } }
+        data: {
+          actorId: userId,
+          actorType: "user",
+          action: "NIN_VERIFIED_TIER_UPGRADED",
+          entityType: "KycRecord",
+          entityId: recordId,
+          metadata: {
+            accountTier: currentTier === "prime" ? "prime" : "captain",
+            verificationScore,
+            verificationRoute
+          }
+        }
       })
     ]);
+    if (verificationScore < 100) {
+      await this.notificationsService.createNotification({
+        title: verificationScore === 50 ? "NIN user verified with warning score" : "NIN user verified with risk score",
+        message: `A user was verified through ${verificationRoute.replace(/_/g, " ")} with a ${verificationScore}% NIN verification score.`,
+        category: "kyc",
+        type: verificationScore === 50 ? "nin_verified_warning" : "nin_verified_risk",
+        priority: verificationScore === 50 ? "high" : "urgent",
+        color: verificationScore === 50 ? "yellow" : "red",
+        audience: NotificationAudience.specific_user,
+        status: NotificationStatus.published,
+        createdById: userId
+      });
+    }
     await this.walletService.processMoneyLimitHolds(userId).catch(() => undefined);
     await this.redis.del(`nin-failures:${userId}`);
     return {
       ninVerified: true,
       ninMasked: result.ninMasked,
       otpRequired: false,
+      verificationScore,
+      verificationRoute,
       accountTier: currentTier === "prime" ? "prime" : "captain",
       email: existingEmail ?? result.email ?? null,
       profileImageUrl: profile?.profileImageUrl ?? null
@@ -572,9 +626,10 @@ export class KycService {
   }
 }
 
-function anyNameMatches(first: string, second: string) {
+function matchingNameCount(first: string, second: string) {
+  const left = new Set(nameTokens(first));
   const right = new Set(nameTokens(second));
-  return nameTokens(first).some((token) => right.has(token));
+  return [...left].filter((token) => right.has(token)).length;
 }
 
 function nameTokens(value: string) {

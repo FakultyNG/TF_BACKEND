@@ -7,11 +7,12 @@ import { WalletModule } from "../wallet/wallet.module";
 import { CashDropModule } from "../cash-drop/cash-drop.module";
 import { UploadsModule } from "../uploads/uploads.module";
 import { OtpModule } from "../otp/otp.module";
+import { NotificationsModule } from "../notifications/notifications.module";
 import { KycController } from "./kyc.controller";
 import { KycService } from "./kyc.service";
 
 @Module({
-  imports: [ProvidersModule, AuthModule, RedisModule, ConfigModule, WalletModule, CashDropModule, UploadsModule, OtpModule],
+  imports: [ProvidersModule, AuthModule, RedisModule, ConfigModule, WalletModule, CashDropModule, UploadsModule, OtpModule, NotificationsModule],
   controllers: [KycController],
   providers: [KycService],
   exports: [KycService]
