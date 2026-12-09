@@ -84,6 +84,7 @@ export class TransfersController {
   }
 
   @Post("internal/quote")
+  @ApiTags("CashDrop", "Transfers")
   @ApiOperation({
     summary: "Generate a fee-free Transfer-to-Transfer quote",
     description: "Resolves an active Transfer recipient by phone number and prepares a main-wallet-to-main-wallet quote. CashDrop flows should use the phone number returned by /cash-drop/resolve."
@@ -94,6 +95,7 @@ export class TransfersController {
   }
 
   @Post("internal/confirm")
+  @ApiTags("CashDrop", "Transfers")
   @ApiOperation({
     summary: "Confirm a fee-free Transfer-to-Transfer payment",
     description: "Atomically debits the sender's main wallet and credits the recipient's main wallet. No DVA, provider, or transfer fee is used."
