@@ -115,7 +115,7 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
     const sent = await this.prisma.transaction.aggregate({
       where: {
         userId,
-        type: { in: [TransactionType.ngn_transfer, TransactionType.usd_transfer, TransactionType.cny_transfer] },
+        type: { in: [TransactionType.wallet_transfer, TransactionType.ngn_transfer, TransactionType.usd_transfer, TransactionType.cny_transfer] },
         status: { in: [TransactionStatus.pending, TransactionStatus.processing, TransactionStatus.successful] },
         createdAt: { gte: startOfUtcDay() }
       },
@@ -525,6 +525,92 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  async transferWalletToWallet(input: WalletTransferInput) {
+    if (input.senderUserId === input.receiverUserId) {
+      throw new ApiException("You cannot transfer to your own wallet", "SELF_TRANSFER_NOT_ALLOWED", HttpStatus.BAD_REQUEST);
+    }
+    if (!Number.isInteger(input.amount) || input.amount < 1) {
+      throw new ApiException("Transfer amount must be a positive whole naira amount", "INVALID_TRANSFER_AMOUNT", HttpStatus.BAD_REQUEST);
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      if (input.idempotencyKey) {
+        const existing = await tx.transaction.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
+        if (existing) return { transaction: existing, duplicate: true };
+      }
+      const [senderWallet, receiverWallet] = await Promise.all([
+        tx.wallet.findUnique({ where: { userId: input.senderUserId } }),
+        tx.wallet.findUnique({ where: { userId: input.receiverUserId } })
+      ]);
+      if (!senderWallet || senderWallet.status !== WalletStatus.active) {
+        throw new ApiException("Sender wallet is not active", "WALLET_NOT_ACTIVE", HttpStatus.FORBIDDEN);
+      }
+      if (!receiverWallet || receiverWallet.status !== WalletStatus.active) {
+        throw new ApiException("Recipient wallet is not active", "RECIPIENT_WALLET_NOT_ACTIVE", HttpStatus.BAD_REQUEST);
+      }
+      if (senderWallet.balance < input.amount) {
+        throw new ApiException("Insufficient wallet balance", "INSUFFICIENT_BALANCE", HttpStatus.BAD_REQUEST);
+      }
+
+      const transaction = await tx.transaction.create({
+        data: {
+          userId: input.senderUserId,
+          type: TransactionType.wallet_transfer,
+          status: TransactionStatus.successful,
+          amount: input.amount,
+          fee: 0,
+          totalDebit: input.amount,
+          currency: "NGN",
+          reference: input.reference,
+          provider: "internal_wallet",
+          description: "Transfer-to-Transfer wallet payment",
+          narration: input.narration,
+          idempotencyKey: input.idempotencyKey,
+          completedAt: new Date(),
+          metadata: input.metadata
+        }
+      });
+      const senderAfter = senderWallet.balance - input.amount;
+      const receiverAfter = receiverWallet.balance + input.amount;
+      await tx.wallet.update({ where: { id: senderWallet.id }, data: { balance: senderAfter } });
+      await tx.wallet.update({ where: { id: receiverWallet.id }, data: { balance: receiverAfter } });
+      await tx.walletLedger.createMany({
+        data: [
+          {
+            walletId: senderWallet.id,
+            userId: input.senderUserId,
+            transactionId: transaction.id,
+            entryType: LedgerEntryType.debit,
+            amount: input.amount,
+            balanceBefore: senderWallet.balance,
+            balanceAfter: senderAfter,
+            reference: input.reference,
+            description: "Transfer-to-Transfer payment sent",
+            metadata: input.metadata
+          },
+          {
+            walletId: receiverWallet.id,
+            userId: input.receiverUserId,
+            transactionId: transaction.id,
+            entryType: LedgerEntryType.credit,
+            amount: input.amount,
+            balanceBefore: receiverWallet.balance,
+            balanceAfter: receiverAfter,
+            reference: input.reference,
+            description: "Transfer-to-Transfer payment received",
+            metadata: input.metadata
+          }
+        ]
+      });
+      return {
+        transaction,
+        duplicate: false,
+        senderBalance: senderAfter,
+        receiverBalance: receiverAfter
+      };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
   async reverseTransaction(adminId: string | undefined, transactionId: string, reason: string) {
     const transaction = await this.prisma.transaction.findUnique({ where: { id: transactionId } });
     if (!transaction) throw new ApiException("Transaction not found", "TRANSACTION_NOT_FOUND", HttpStatus.NOT_FOUND);
@@ -764,6 +850,16 @@ export interface WalletMutationInput {
   payoutCurrency?: string;
   metadata?: Prisma.InputJsonValue;
   feeEntitlementId?: string;
+}
+
+export interface WalletTransferInput {
+  senderUserId: string;
+  receiverUserId: string;
+  amount: number;
+  reference: string;
+  idempotencyKey?: string;
+  narration?: string;
+  metadata?: Prisma.InputJsonValue;
 }
 
 type IncomingCreditAssessment =

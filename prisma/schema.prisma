@@ -56,6 +56,7 @@ enum LedgerEntryType {
 
 enum TransactionType {
   wallet_funding
+  wallet_transfer
   ngn_transfer
   usd_transfer
   cny_transfer
@@ -278,7 +279,7 @@ model DedicatedVirtualAccount {
 model CashDropProfile {
   id              String                @id @default(cuid())
   userId          String                @unique
-  dvaId           String
+  dvaId           String?
   profileImageUrl String
   fingerprint     String
   fingerprintHash String
@@ -290,7 +291,7 @@ model CashDropProfile {
   updatedAt       DateTime              @updatedAt
 
   user User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  dva  DedicatedVirtualAccount @relation(fields: [dvaId], references: [id], onDelete: Restrict)
+  dva  DedicatedVirtualAccount? @relation(fields: [dvaId], references: [id], onDelete: Restrict)
 
   @@index([status])
   @@index([dvaId])

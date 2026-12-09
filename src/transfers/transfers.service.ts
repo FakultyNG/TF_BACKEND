@@ -15,10 +15,11 @@ import { CashBreadService } from "../wallet/cash-bread.service";
 import { FeeEntitlementsService } from "../daily-bread/fee-entitlements.service";
 import { FxTransferQuoteDto } from "./dto/fx-transfer-quote.dto";
 import { NgnTransferQuoteDto } from "./dto/ngn-transfer-quote.dto";
-import { FxQuote, NgnQuote } from "./quote.types";
+import { FxQuote, InternalTransferQuote, NgnQuote } from "./quote.types";
 import { RecentBeneficiariesService } from "./recent-beneficiaries.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { normalizePhoneNumber } from "../common/utils/phone.util";
+import { InternalTransferQuoteDto } from "./dto/internal-transfer-quote.dto";
 
 @Injectable()
 export class TransfersService {
@@ -115,6 +116,86 @@ export class TransfersService {
           bankCode
         }];
       })
+    };
+  }
+
+  async quoteInternal(userId: string, dto: InternalTransferQuoteDto) {
+    if (!this.prisma) throw new ApiException("Internal transfers are unavailable", "INTERNAL_TRANSFER_UNAVAILABLE", HttpStatus.SERVICE_UNAVAILABLE);
+    const receiverPhoneNumber = normalizePhoneNumber(dto.receiverPhoneNumber);
+    const receiver = await this.prisma.user.findUnique({
+      where: { phoneNumber: receiverPhoneNumber },
+      select: {
+        id: true,
+        phoneNumber: true,
+        status: true,
+        role: true,
+        walletStatus: true,
+        profile: { select: { firstName: true, lastName: true, profileImageUrl: true } },
+        cashDropProfile: { select: { profileImageUrl: true, status: true } }
+      }
+    });
+    if (!receiver || receiver.id === userId || receiver.role !== "USER" || receiver.status !== "active") {
+      throw new ApiException("Transfer recipient not found", "TRANSFER_RECIPIENT_NOT_FOUND", HttpStatus.NOT_FOUND);
+    }
+    if (receiver.walletStatus !== "active") {
+      throw new ApiException("Transfer recipient wallet is not active", "RECIPIENT_WALLET_NOT_ACTIVE", HttpStatus.BAD_REQUEST);
+    }
+    await this.walletService.assertDailySendLimit(userId, dto.amount);
+    const balance = await this.walletService.getBalance(userId);
+    if (balance.balance < dto.amount) throw new ApiException("Insufficient wallet balance", "INSUFFICIENT_BALANCE", HttpStatus.BAD_REQUEST);
+
+    const quoteId = `quote_internal_${uuid().replace(/-/g, "").slice(0, 12)}`;
+    const expiresAt = new Date(Date.now() + this.quoteTtlSeconds * 1000).toISOString();
+    const receiverName = [receiver.profile?.firstName, receiver.profile?.lastName].filter(Boolean).join(" ").trim() || receiver.phoneNumber;
+    const quote: InternalTransferQuote = {
+      userId,
+      receiverUserId: receiver.id,
+      receiverPhoneNumber: receiver.phoneNumber,
+      receiverName,
+      receiverProfileImageUrl: receiver.cashDropProfile?.status === "active"
+        ? receiver.cashDropProfile.profileImageUrl
+        : receiver.profile?.profileImageUrl ?? null,
+      amount: dto.amount,
+      fee: 0,
+      totalDebit: dto.amount,
+      currency: "NGN",
+      narration: dto.narration,
+      expiresAt
+    };
+    await this.redis.setJson(`quote:${quoteId}`, quote, this.quoteTtlSeconds);
+    return { quoteId, ...quote };
+  }
+
+  async confirmInternal(userId: string, quoteId: string, passcode?: string, narration?: string, biometricDeviceId?: string) {
+    await this.authorizeTransfer(userId, passcode, biometricDeviceId);
+    const quote = await this.getQuote<InternalTransferQuote>(quoteId, userId);
+    const reference = `txn_internal_${uuid().replace(/-/g, "").slice(0, 12)}`;
+    const result = await this.walletService.transferWalletToWallet({
+      senderUserId: userId,
+      receiverUserId: quote.receiverUserId,
+      amount: quote.amount,
+      reference,
+      idempotencyKey: `confirm:${quoteId}`,
+      narration: narration || quote.narration,
+      metadata: {
+        quoteId,
+        transferType: "cashdrop_wallet",
+        receiverPhoneNumber: quote.receiverPhoneNumber,
+        fee: 0
+      }
+    });
+    await this.redis.del(`quote:${quoteId}`);
+    return {
+      transactionId: result.transaction.id,
+      status: result.transaction.status,
+      amount: quote.amount,
+      fee: 0,
+      totalDebit: quote.amount,
+      currency: "NGN",
+      reference: result.transaction.reference,
+      receiverName: quote.receiverName,
+      receiverPhoneNumber: quote.receiverPhoneNumber,
+      duplicate: result.duplicate
     };
   }
 

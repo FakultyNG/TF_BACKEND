@@ -103,8 +103,7 @@ export class CashDropService {
       !user ||
       user.kycRecords[0]?.status !== KycStatus.verified ||
       user.walletStatus !== WalletStatus.active ||
-      !user.profile?.profileImageUrl ||
-      !dva
+      !user.profile?.profileImageUrl
     ) {
       throw new ApiException("CashDrop registration failed", "CASH_DROP_REGISTRATION_FAILED", HttpStatus.BAD_REQUEST);
     }
@@ -116,14 +115,14 @@ export class CashDropService {
         where: { userId },
         create: {
           userId,
-          dvaId: dva.id,
+          dvaId: dva?.id,
           profileImageUrl: user.profile.profileImageUrl,
           fingerprint: fingerprint.fingerprint,
           fingerprintHash: fingerprint.fingerprintHash,
           status: CashDropProfileStatus.active
         },
         update: {
-          dvaId: dva.id,
+          dvaId: dva?.id,
           profileImageUrl: user.profile.profileImageUrl,
           fingerprint: fingerprint.fingerprint,
           fingerprintHash: fingerprint.fingerprintHash,
@@ -136,7 +135,9 @@ export class CashDropService {
         CashDropId: cashDrop.id,
         userId: cashDrop.userId,
         status: cashDrop.status,
-        linkedToDva: true
+        linkedToDva: Boolean(dva),
+        linkedToTransferPhone: true,
+        phoneNumber: user.phoneNumber
       };
     } catch {
       throw new ApiException("CashDrop registration failed", "CASH_DROP_REGISTRATION_FAILED", HttpStatus.BAD_REQUEST);
@@ -211,11 +212,14 @@ export class CashDropService {
     await this.auditResolve(userId, true, best.confidence, best.candidate.userId);
     return {
       receiverId: best.candidate.userId,
+      phoneNumber: best.candidate.user.phoneNumber,
       displayName: this.displayName(best.candidate.user.profile),
       profileImageUrl: best.candidate.profileImageUrl,
-      bankName: best.candidate.dva.bankName,
-      accountNumber: best.candidate.dva.accountNumber,
-      accountName: best.candidate.dva.accountName,
+      paymentMethod: "transfer_wallet",
+      transferQuoteEndpoint: "/api/v1/transfers/internal/quote",
+      bankName: best.candidate.dva?.bankName ?? null,
+      accountNumber: best.candidate.dva?.accountNumber ?? null,
+      accountName: best.candidate.dva?.accountName ?? null,
       currency: "NGN",
       matchConfidence: best.confidence
     };

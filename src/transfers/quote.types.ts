@@ -39,3 +39,17 @@ export interface FxQuote {
   estimatedSettlementTime: string;
   expiresAt: string;
 }
+
+export interface InternalTransferQuote {
+  userId: string;
+  receiverUserId: string;
+  receiverPhoneNumber: string;
+  receiverName: string;
+  receiverProfileImageUrl?: string | null;
+  amount: number;
+  fee: 0;
+  totalDebit: number;
+  currency: "NGN";
+  narration?: string;
+  expiresAt: string;
+}

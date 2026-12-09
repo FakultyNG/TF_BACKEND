@@ -9,6 +9,7 @@ import { NgnTransferQuoteDto } from "./dto/ngn-transfer-quote.dto";
 import { ResolveAccountDto } from "./dto/resolve-account.dto";
 import { SuggestNgnBanksDto } from "./dto/suggest-ngn-banks.dto";
 import { MatchContactsDto } from "./dto/match-contacts.dto";
+import { InternalTransferQuoteDto } from "./dto/internal-transfer-quote.dto";
 import { TransfersService } from "./transfers.service";
 
 @ApiTags("Transfers")
@@ -80,6 +81,26 @@ export class TransfersController {
   async matchContacts(@CurrentUser() user: { sub: string }, @Body() dto: MatchContactsDto) {
     const data = await this.transfersService.matchContacts(user.sub, dto.phoneNumbers);
     return success("Transfa contacts matched successfully", data);
+  }
+
+  @Post("internal/quote")
+  @ApiOperation({
+    summary: "Generate a fee-free Transfer-to-Transfer quote",
+    description: "Resolves an active Transfer recipient by phone number and prepares a main-wallet-to-main-wallet quote. CashDrop flows should use the phone number returned by /cash-drop/resolve."
+  })
+  async internalQuote(@CurrentUser() user: { sub: string }, @Body() dto: InternalTransferQuoteDto) {
+    const data = await this.transfersService.quoteInternal(user.sub, dto);
+    return success("Transfer-to-Transfer quote generated successfully", data);
+  }
+
+  @Post("internal/confirm")
+  @ApiOperation({
+    summary: "Confirm a fee-free Transfer-to-Transfer payment",
+    description: "Atomically debits the sender's main wallet and credits the recipient's main wallet. No DVA, provider, or transfer fee is used."
+  })
+  async internalConfirm(@CurrentUser() user: { sub: string }, @Body() dto: ConfirmTransferDto) {
+    const data = await this.transfersService.confirmInternal(user.sub, dto.quoteId, dto.passcode, dto.narration, dto.biometricDeviceId);
+    return success("Transfer-to-Transfer payment completed successfully", data);
   }
 
   @Post("ngn/quote")

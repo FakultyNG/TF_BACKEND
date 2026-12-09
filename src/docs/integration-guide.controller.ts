@@ -39,6 +39,27 @@ PATCH /daily-bread/:id/open
 POST /daily-bread/:id/confirm-residence</pre>
   <p>The response contains grocery, cash, data, and fee sections. Gift notifications use deep links such as <code>transfa://daily-bread/grocery/{giftId}</code>.</p>
 
+  <h2>CashDrop Transfer-to-Transfer payments</h2>
+  <pre>POST /cash-drop/register
+POST /cash-drop/resolve
+POST /transfers/internal/quote
+POST /transfers/internal/confirm</pre>
+  <p>CashDrop registration links the verified profile image to the customer’s Transfer user. A dedicated virtual account is optional for this flow and is retained only for the future interbank CashDrop version.</p>
+  <p>After <code>/cash-drop/resolve</code> recognizes a customer, use the returned <code>phoneNumber</code> with the internal quote endpoint:</p>
+  <pre>POST /transfers/internal/quote
+{
+  "receiverPhoneNumber": "08012345678",
+  "amount": 2500,
+  "narration": "CashDrop payment"
+}</pre>
+  <p>The quote returns the recipient summary, <code>fee: 0</code>, and <code>totalDebit</code> equal to the amount. The confirmation endpoint atomically debits the sender’s main wallet and credits the recipient’s main wallet. It does not use a DVA, external bank provider, or Cash Bread.</p>
+  <pre>POST /transfers/internal/confirm
+{
+  "quoteId": "quote_internal_...",
+  "passcode": "12345"
+}</pre>
+  <p>Use the normal transaction authorization fields. The quote expires after 10 minutes and confirmation is idempotent.</p>
+
   <h2>Cash Bread</h2>
   <pre>GET /wallet/cash-bread
 GET /wallet/cash-bread/ledger

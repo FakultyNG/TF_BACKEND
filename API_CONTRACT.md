@@ -2175,14 +2175,14 @@ POST /notifications/device-token/remove
 # CASHDROP
 
 ## Purpose
-CashDrop allows a TF user to scan another user's verified profile image and auto-populate the NGN transfer screen with the receiver's DVA/payment details.
+CashDrop allows a TF user to scan another user's verified profile image and start a fee-free Transfer-to-Transfer wallet payment. The current flow resolves the recipient's Transfer phone number; DVA details remain for the future interbank CashDrop version.
 
 Important:
 - This is NOT QR code scanning.
 - This is image matching.
 - The Flutter app invokes the phone camera, captures the profile image, and sends it to the backend.
 - The backend resolves the scanned image against stored verified profile image fingerprints.
-- The backend returns receiver payment details if a safe match is found.
+- The backend returns the matched Transfer user and current phone number if a safe match is found.
 - The frontend must not perform image matching locally.
 - The frontend must not expose raw DVA lookup logic.
 - The frontend must call `GET /cash-drop/config` before showing CashDrop camera actions. If `featureEnabled=false`, do not request camera permission and do not show scan/register actions.
@@ -2195,7 +2195,7 @@ User completes KYC
 → Selfie is verified
 → Selfie becomes profile image
 → Backend generates image fingerprint/hash
-→ Backend links image fingerprint to user's DVA/payment profile
+→ Backend links image fingerprint to the user's Transfer profile
 
 Another user taps Scan to Pay
 → Flutter opens camera
@@ -2204,8 +2204,10 @@ Another user taps Scan to Pay
 → Backend generates scanned image fingerprint/hash
 → Backend compares scanned fingerprint with stored fingerprints
 → Backend resolves receiver
-→ Flutter redirects to NGN transfer screen
-→ Receiver DVA details are auto-populated
+→ Flutter shows the receiver and opens the Transfer-to-Transfer dial pad
+→ Flutter requests a fee-free internal-transfer quote
+→ Flutter shows the transaction summary
+→ Flutter confirms the main-wallet-to-main-wallet payment
 ```
 
 ---
@@ -2258,7 +2260,6 @@ The backend must only register an image for CashDrop if:
 kycStatus = verified
 walletStatus = active
 profileImageUrl exists
-DVA exists and status = active
 ```
 
 ---
@@ -2273,9 +2274,8 @@ The backend should:
 - fetch the authenticated user
 - confirm KYC is verified
 - confirm profile image exists
-- confirm DVA exists
 - generate image fingerprint/hash from the stored profile image
-- link the fingerprint to userId and DVA details
+- link the fingerprint to userId; the current Transfer phone is read from the user record
 - return Cashdrop registration status
 
 ### Request
@@ -2296,7 +2296,9 @@ The backend should:
     "CashDropId": "cashdrop_12345",
     "userId": "usr_12345",
     "status": "active",
-    "linkedToDva": true
+    "linkedToDva": false,
+    "linkedToTransferPhone": true,
+    "phoneNumber": "08012345678"
   }
 }
 ```
@@ -2391,7 +2393,7 @@ The backend should:
 - generate image fingerprint/hash
 - compare against stored CashDrop fingerprints
 - only return a result if confidence is above safe threshold
-- return receiver payment profile
+- return the receiver's current Transfer phone and wallet-payment profile
 - never return multiple users
 - fail safely if confidence is low
 
@@ -2411,12 +2413,11 @@ The backend should:
   "message": "Payment profile resolved successfully",
   "data": {
     "receiverId": "usr_12345",
+    "phoneNumber": "08012345678",
     "displayName": "John Musa",
     "profileImageUrl": "https://res.cloudinary.com/dcqfxryee/profileimage/upload/v174852/profile_usr_12345.jpg",
-    "bankName": "Wema Bank",
-    "accountNumber": "1234567890",
-    "accountName": "TransFa JOHN MUSA",
-    "currency": "NGN",
+    "paymentMethod": "transfer_wallet",
+    "transferQuoteEndpoint": "/api/v1/transfers/internal/quote",
     "matchConfidence": 96.4
   }
 }
@@ -2436,6 +2437,39 @@ The backend should:
 
 ---
 
+## Transfer-to-Transfer wallet payment
+
+### Generate internal payment quote
+
+`POST /transfers/internal/quote`
+
+The mobile app calls this after CashDrop resolution and amount entry. The receiver phone must be the phone returned by `/cash-drop/resolve`.
+
+```json
+{
+  "receiverPhoneNumber": "08012345678",
+  "amount": 2500,
+  "narration": "CashDrop payment"
+}
+```
+
+The response includes `receiverName`, `receiverPhoneNumber`, `amount`, `fee: 0`, `totalDebit`, `currency`, `quoteId`, and `expiresAt`. The quote expires after 10 minutes and the backend confirms the recipient is an active Transfer user with an active wallet.
+
+### Confirm internal payment
+
+`POST /transfers/internal/confirm`
+
+```json
+{
+  "quoteId": "quote_internal_...",
+  "passcode": "12345"
+}
+```
+
+Confirmation atomically debits the sender's main wallet and credits the recipient's main wallet. It creates a `wallet_transfer` transaction with zero fee and uses an idempotency key derived from the quote. Cash Bread, DVA settlement, and external banking providers are not used.
+
+---
+
 ## Frontend Flutter Instruction
 
 For CashDrop scanning, the Flutter app should:
@@ -2448,16 +2482,15 @@ For CashDrop scanning, the Flutter app should:
 5. Capture the receiver's displayed profile image.
 6. Convert captured image to base64.
 7. Send captured image to POST /cash-drop/resolve.
-8. If success, navigate to NGN transfer screen.
+8. If success, show the matched recipient and navigate to the Transfer-to-Transfer dial pad.
 9. Auto-populate:
    - receiverId
+   - phoneNumber
    - displayName
    - profileImageUrl
-   - bankName
-   - accountNumber
-   - accountName
-10. User enters amount.
-11. User confirms transfer.
+10. User enters amount and calls `POST /transfers/internal/quote` with `receiverPhoneNumber`.
+11. Show the returned transaction summary. The fee is always zero.
+12. Call `POST /transfers/internal/confirm` with the quote ID and normal transfer authorization.
 ```
 
 Recommended Flutter packages:
@@ -2478,14 +2511,19 @@ After successful image resolution:
 
 ```text
 Navigate to:
-NGN Transfer Screen
+Transfer-to-Transfer Dial Pad
 
 Pre-fill:
 - receiver name
 - profile image
-- bank name
-- account number
-- account name
+- Transfer phone number
+
+The summary screen must show:
+- amount
+- fee: ₦0
+- total debit: amount
+
+The backend debits the sender's main wallet and credits the recipient's main wallet atomically. This flow does not use the recipient's DVA, Cash Bread, or an external bank provider.
 
 Do not allow frontend to edit resolved account details manually before confirmation unless user cancels and starts a normal transfer.
 ```
