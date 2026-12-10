@@ -39,6 +39,17 @@ PATCH /daily-bread/:id/open
 POST /daily-bread/:id/confirm-residence</pre>
   <p>The response contains grocery, cash, data, and fee sections. Gift notifications use deep links such as <code>transfa://daily-bread/grocery/{giftId}</code>.</p>
 
+  <h2>KYC status and NIN screen routing</h2>
+  <pre>GET /kyc/status</pre>
+  <p>Call this endpoint before opening a screen that requires NIN verification. It returns the complete KYC state, including whether the customer already has a verified NIN:</p>
+  <pre>{
+  "ninVerified": true,
+  "ninMasked": "*******8901",
+  "ninVerificationScore": 100,
+  "ninVerificationRoute": "phone_match_otp"
+}</pre>
+  <p>If <code>ninVerified</code> is <code>true</code>, skip the NIN entry screen and open the next Debit Bread screen. If it is <code>false</code>, show the NIN entry screen and submit the NIN to <code>POST /kyc/nin/verify</code>. If that response has <code>otpRequired: true</code>, show the OTP screen and use <code>POST /kyc/nin/otp/confirm</code>.</p>
+
   <h2>CashDrop Transfer-to-Transfer payments</h2>
   <pre>POST /cash-drop/register
 POST /cash-drop/resolve

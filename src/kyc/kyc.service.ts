@@ -445,16 +445,30 @@ export class KycService {
   }
 
   async getStatus(userId: string) {
-    const record = await this.prisma.kycRecord.findFirst({
-      where: { userId },
-      orderBy: { createdAt: "desc" }
-    });
+    const [record, ninVerification] = await Promise.all([
+      this.prisma.kycRecord.findFirst({
+        where: { userId },
+        orderBy: { createdAt: "desc" }
+      }),
+      this.prisma.auditLog.findFirst({
+        where: { actorId: userId, action: "NIN_VERIFIED_TIER_UPGRADED" },
+        orderBy: { createdAt: "desc" },
+        select: { metadata: true }
+      })
+    ]);
+    const ninMetadata = ninVerification?.metadata && typeof ninVerification.metadata === "object" && !Array.isArray(ninVerification.metadata)
+      ? ninVerification.metadata as Record<string, unknown>
+      : {};
     return {
       kycStatus: record?.status ?? "not_started",
       provider: record?.provider,
       bvnVerified: record?.bvnVerified ?? false,
       selfieVerified: record?.selfieVerified ?? false,
-      walletEligible: record?.status === KycStatus.verified
+      walletEligible: record?.status === KycStatus.verified,
+      ninVerified: Boolean(record?.ninHash),
+      ninMasked: record?.ninMasked ?? null,
+      ninVerificationScore: typeof ninMetadata.verificationScore === "number" ? ninMetadata.verificationScore : null,
+      ninVerificationRoute: typeof ninMetadata.verificationRoute === "string" ? ninMetadata.verificationRoute : null
     };
   }
 

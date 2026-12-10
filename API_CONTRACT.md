@@ -542,10 +542,20 @@ GET /kyc/status
     "provider": "prembly",
     "bvnVerified": true,
     "selfieVerified": true,
-    "walletEligible": true
+    "walletEligible": true,
+    "ninVerified": true,
+    "ninMasked": "*******8901",
+    "ninVerificationScore": 100,
+    "ninVerificationRoute": "phone_match_otp"
   }
 }
 ```
+
+The mobile app should call `GET /kyc/status` before opening a screen that requires
+NIN verification. If `ninVerified` is `true`, skip the NIN entry screen and open
+the next screen. If it is `false`, show the NIN entry screen and submit the NIN
+to `POST /kyc/nin/verify`. The score and route are informational for displaying
+verification state; they are not required to decide whether the NIN screen is skipped.
 
 # LOGIN
 

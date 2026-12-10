@@ -6,7 +6,7 @@ function makeService(overrides: Record<string, unknown> = {}) {
     user: { findUnique: jest.fn(), update: jest.fn() },
     kycRecord: { findFirst: jest.fn(), findUnique: jest.fn().mockResolvedValue({ metadata: {} }), update: jest.fn() },
     profile: { findUnique: jest.fn().mockResolvedValue({ profileImageUrl: null }), updateMany: jest.fn() },
-    auditLog: { create: jest.fn() },
+    auditLog: { create: jest.fn(), findFirst: jest.fn().mockResolvedValue(null) },
     providerLog: { create: jest.fn().mockResolvedValue({ id: "provider_log_1" }) },
     $transaction: jest.fn().mockResolvedValue([]),
     ...overrides
@@ -133,5 +133,29 @@ describe("NIN verification priority scoring", () => {
       })
     });
     expect(parts.otp.sendOtp).not.toHaveBeenCalled();
+  });
+});
+
+describe("KYC status NIN exposure", () => {
+  it("exposes the NIN state needed to skip the mobile NIN screen", async () => {
+    const parts = makeService();
+    parts.prisma.kycRecord.findFirst.mockResolvedValue({
+      status: KycStatus.verified,
+      provider: "bytid",
+      bvnVerified: true,
+      selfieVerified: true,
+      ninHash: "hashed-nin",
+      ninMasked: "*******8901"
+    });
+    parts.prisma.auditLog.findFirst.mockResolvedValue({
+      metadata: { verificationScore: 50, verificationRoute: "bvn_two_name_match" }
+    });
+
+    await expect(parts.service.getStatus("user_1")).resolves.toEqual(expect.objectContaining({
+      ninVerified: true,
+      ninMasked: "*******8901",
+      ninVerificationScore: 50,
+      ninVerificationRoute: "bvn_two_name_match"
+    }));
   });
 });
