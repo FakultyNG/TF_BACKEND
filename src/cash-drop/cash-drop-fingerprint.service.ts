@@ -42,8 +42,12 @@ export class CashDropFingerprintService {
   private async fingerprintFromBuffer(buffer: Buffer): Promise<CashDropFingerprint> {
     const raw = await sharp(buffer)
       .rotate()
-      .resize(16, 16, { fit: "fill" })
+      // CashDrop scans a face displayed inside another phone's card UI. A
+      // centered cover crop removes the surrounding card, borders, and most
+      // perspective/background differences before generating the fingerprint.
+      .resize(256, 256, { fit: "cover", position: "centre" })
       .grayscale()
+      .resize(16, 16, { fit: "fill" })
       .raw()
       .toBuffer();
     const average = raw.reduce((sum, value) => sum + value, 0) / raw.length;

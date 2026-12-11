@@ -194,7 +194,18 @@ export class CashDropService {
     let secondBest: { candidate: (typeof candidates)[number]; confidence: number } | null = null;
     for (const candidate of candidates) {
       if (candidate.status !== CashDropProfileStatus.active) continue;
-      const confidence = this.fingerprintService.compare(scanned.fingerprint, candidate.fingerprint);
+      let candidateFingerprint = candidate.fingerprint;
+      // Recompute from the current profile image when possible so profiles
+      // registered with the older full-frame algorithm remain scannable.
+      if (candidate.profileImageUrl) {
+        try {
+          candidateFingerprint = (await this.fingerprintService.fingerprintFromImageUrl(candidate.profileImageUrl)).fingerprint;
+        } catch {
+          // Keep the stored fingerprint as a safe fallback if the image host
+          // is temporarily unavailable.
+        }
+      }
+      const confidence = this.fingerprintService.compare(scanned.fingerprint, candidateFingerprint);
       if (!best || confidence > best.confidence) {
         secondBest = best;
         best = { candidate, confidence };
@@ -301,7 +312,7 @@ export class CashDropService {
 
   private async enforceResolveRateLimit(userId: string) {
     const ttl = Number(this.config.get<string>("CASH_DROP_RESOLVE_TTL_SECONDS", "60"));
-    const max = Number(this.config.get<string>("CASH_DROP_RESOLVE_MAX_ATTEMPTS", "10"));
+    const max = Number(this.config.get<string>("CASH_DROP_RESOLVE_MAX_ATTEMPTS", "30"));
     const attempts = await this.redis.incrementWithTtl(`cash-drop-resolve:${userId}`, ttl);
     if (attempts > max) {
       throw new ApiException("Too many CashDrop resolve attempts", "CASH_DROP_RATE_LIMITED", HttpStatus.TOO_MANY_REQUESTS);
