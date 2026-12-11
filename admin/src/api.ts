@@ -25,7 +25,10 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   });
   const body = await response.json().catch(() => null);
   if (!response.ok || !body?.success) {
-    if (response.status === 401) authStore.clear();
+    if (response.status === 401) {
+      authStore.clear();
+      window.dispatchEvent(new CustomEvent("transfa-admin-auth-expired"));
+    }
     throw new ApiError(body?.message || "The request could not be completed", body?.error?.code, response.status);
   }
   return body.data as T;

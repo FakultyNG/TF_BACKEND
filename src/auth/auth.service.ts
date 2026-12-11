@@ -566,7 +566,12 @@ export class AuthService {
     const permissions = permissionsFor(user.role, user.adminProfile?.permissions);
     const accessToken = await this.jwt.signAsync(
       { sub: user.id, typ: "admin_access", role: user.role, permissions },
-      { secret: this.config.get<string>("ADMIN_JWT_SECRET"), expiresIn: this.config.get<string>("JWT_ACCESS_TTL", "15m") }
+      {
+        secret: this.config.get<string>("ADMIN_JWT_SECRET"),
+        // Admins actively work in the dashboard for longer than a normal mobile
+        // access-token window. Keep this lifetime separate from JWT_ACCESS_TTL.
+        expiresIn: this.config.get<string>("ADMIN_JWT_ACCESS_TTL", "8h")
+      }
     );
     if (user.adminProfile) {
       await this.prisma.adminProfile.update({ where: { userId: user.id }, data: { lastLoginAt: new Date() } });

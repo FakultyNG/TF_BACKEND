@@ -35,6 +35,12 @@ export default function App() {
       .finally(() => setChecking(false));
   }, []);
 
+  useEffect(() => {
+    const handleExpiredSession = () => setAdmin(null);
+    window.addEventListener("transfa-admin-auth-expired", handleExpiredSession);
+    return () => window.removeEventListener("transfa-admin-auth-expired", handleExpiredSession);
+  }, []);
+
   if (checking) return <Splash />;
   if (!admin) return <Login onLogin={setAdmin} />;
   return <Shell admin={admin} onLogout={() => { authStore.clear(); setAdmin(null); }} />;
