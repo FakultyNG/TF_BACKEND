@@ -16,9 +16,11 @@ import DailyBreadPage from "./pages/DailyBreadPage";
 
 type Section = "dashboard" | "users" | "transactions" | "support" | "notifications" | "kyc-settings" | "team" | "daily-bread";
 
+const sections: Section[] = ["dashboard", "users", "transactions", "support", "notifications", "kyc-settings", "team", "daily-bread"];
+
 const sectionFromHash = (): Section => {
-  const value = location.hash.replace("#", "") as Section;
-  return ["dashboard", "users", "transactions", "support", "notifications", "kyc-settings", "team", "daily-bread"].includes(value) ? value : "dashboard";
+  const value = location.hash.slice(1) as Section;
+  return sections.includes(value) ? value : "dashboard";
 };
 
 export default function App() {
@@ -91,7 +93,7 @@ function Login({ onLogin }: { onLogin: (admin: Admin) => void }) {
 }
 
 function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => void }) {
-  const [section, setSection] = useState<Section>(sectionFromHash());
+  const [section, setSection] = useState<Section>(sectionFromHash);
   const [mobileNav, setMobileNav] = useState(false);
   const [supportUnread, setSupportUnread] = useState(0);
   const permissions = admin.permissions ?? [];
@@ -109,9 +111,14 @@ function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => void }) {
 
   useEffect(() => {
     const listener = () => setSection(sectionFromHash());
-    addEventListener("hashchange", listener);
-    if (!items.some((item) => item.id === section) && items[0]) location.hash = items[0].id;
-    return () => removeEventListener("hashchange", listener);
+    window.addEventListener("hashchange", listener);
+    return () => window.removeEventListener("hashchange", listener);
+  }, []);
+
+  useEffect(() => {
+    if (items.some((item) => item.id === section) || !items[0]) return;
+    setSection(items[0].id);
+    if (location.hash !== `#${items[0].id}`) location.hash = items[0].id;
   }, [items, section]);
 
   useEffect(() => {
@@ -124,16 +131,24 @@ function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => void }) {
     return () => window.clearInterval(id);
   }, [admin.role, permissions.join("|")]);
 
-  const navigate = (next: Section) => { location.hash = next; setSection(next); setMobileNav(false); };
-  const page: Record<Section, ReactNode> = {
-    dashboard: <DashboardPage />,
-    users: <UsersPage canManage={can("users.manage")} canManageKyc={can("kyc.manage")} canDelete={admin.role === "SUPER_ADMIN"} />,
-    transactions: <TransactionsPage />,
-    support: <SupportPage canReply={can("support.reply")} onUnreadCountChange={setSupportUnread} />,
-    notifications: <NotificationsPage canSend={can("notifications.send")} />,
-    "kyc-settings": <KycSettingsPage />,
-    team: <TeamPage />
-    ,"daily-bread": <DailyBreadPage canManage={can("daily_bread.manage")} />
+  const navigate = (next: Section) => {
+    setMobileNav(false);
+    if (section === next) return;
+    setSection(next);
+    if (location.hash !== `#${next}`) location.hash = next;
+  };
+  const renderPage = (): ReactNode => {
+    switch (section) {
+      case "users": return <UsersPage canManage={can("users.manage")} canManageKyc={can("kyc.manage")} canDelete={admin.role === "SUPER_ADMIN"} />;
+      case "transactions": return <TransactionsPage />;
+      case "support": return <SupportPage canReply={can("support.reply")} onUnreadCountChange={setSupportUnread} />;
+      case "notifications": return <NotificationsPage canSend={can("notifications.send")} />;
+      case "kyc-settings": return <KycSettingsPage />;
+      case "team": return <TeamPage />;
+      case "daily-bread": return <DailyBreadPage canManage={can("daily_bread.manage")} />;
+      case "dashboard":
+      default: return <DashboardPage />;
+    }
   };
   const title = items.find((item) => item.id === section)?.label ?? "Overview";
   const profile = admin.profile ?? { firstName: admin.firstName, lastName: admin.lastName };
@@ -156,7 +171,7 @@ function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => void }) {
           <div><span className="eyebrow">OPERATIONS</span><h1>{title}</h1></div>
           <div className="top-actions"><span className="live-pill"><i /> Live</span><button className="profile-chip"><span>{(profile?.firstName?.[0] || "A").toUpperCase()}</span><ChevronDown size={15} /></button></div>
         </header>
-        <div className="page-content"><PageBoundary key={section}>{page[section] ?? page.dashboard}</PageBoundary></div>
+        <div className="page-content"><PageBoundary key={section}>{renderPage()}</PageBoundary></div>
       </main>
     </div>
   );

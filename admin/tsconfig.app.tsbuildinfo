@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/api.ts","./src/main.tsx","./src/types.ts","./src/vite-env.d.ts","./src/pages/dailybreadpage.tsx","./src/pages/dashboardpage.tsx","./src/pages/kycsettingspage.tsx","./src/pages/notificationspage.tsx","./src/pages/supportpage.tsx","./src/pages/teampage.tsx","./src/pages/transactionspage.tsx","./src/pages/userspage.tsx"],"version":"5.9.3"}
