@@ -14,6 +14,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { DvaProviderService } from "../providers/dva/dva-provider.interface";
 import { NgnTransferProviderService } from "../providers/transfers/ngn-transfer-provider.interface";
 import { DVA_PROVIDER, NGN_TRANSFER_PROVIDER } from "../providers/provider.tokens";
+import { publicTransactionReference } from "../transactions/public-transaction-reference";
 
 @Injectable()
 export class WalletService implements OnModuleInit, OnModuleDestroy {
@@ -185,7 +186,13 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
   async verifyFunding(userId: string, reference: string) {
     const existing = await this.prisma.transaction.findUnique({ where: { reference } });
     if (existing) {
-      return { transactionId: existing.id, amount: existing.amount, currency: existing.currency, status: existing.status };
+      return {
+        transactionId: existing.id,
+        displayReference: publicTransactionReference(existing.id),
+        amount: existing.amount,
+        currency: existing.currency,
+        status: existing.status
+      };
     }
     const funding = await this.dvaProvider.verifyFunding(reference);
     if (funding.status !== "successful") {
@@ -205,6 +212,7 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
     await this.logProvider(funding.provider, "verify_funding", reference, funding.providerReference, funding.status, { reference }, funding.raw);
     return {
       transactionId: result.transaction.id,
+      displayReference: publicTransactionReference(result.transaction.id),
       amount: result.transaction.amount,
       currency: result.transaction.currency,
       status: result.transaction.status

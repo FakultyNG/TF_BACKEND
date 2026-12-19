@@ -47,6 +47,8 @@ export class CashDropFingerprintService {
       // perspective/background differences before generating the fingerprint.
       .resize(256, 256, { fit: "cover", position: "centre" })
       .grayscale()
+      // Reduce the effect of a bright/dim phone screen and camera exposure.
+      .normalise()
       .resize(16, 16, { fit: "fill" })
       .raw()
       .toBuffer();

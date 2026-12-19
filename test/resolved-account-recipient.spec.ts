@@ -18,7 +18,7 @@ describe("Resolved account Transfa recipient metadata", () => {
       ngnProvider,
       prisma,
       instance: new TransfersService(
-        {} as never,
+        { getJson: jest.fn().mockResolvedValue(null), setJson: jest.fn() } as never,
         {} as never,
         {} as never,
         {} as never,

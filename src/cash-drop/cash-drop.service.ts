@@ -213,7 +213,10 @@ export class CashDropService {
         secondBest = { candidate, confidence };
       }
     }
-    const threshold = Number(this.config.get<string>("CASH_DROP_MATCH_THRESHOLD", "92"));
+    // The comparison is against a face image displayed on another phone, not
+    // the original upload. Screen glare, moire, and camera exposure make a
+    // strict threshold unreliable for an otherwise clear centered capture.
+    const threshold = Number(this.config.get<string>("CASH_DROP_MATCH_THRESHOLD", "50"));
     const ambiguityMargin = Number(this.config.get<string>("CASH_DROP_AMBIGUITY_MARGIN", "1"));
     const ambiguous = Boolean(secondBest && secondBest.confidence >= threshold && best && best.confidence - secondBest.confidence <= ambiguityMargin);
     if (!best || best.confidence < threshold || ambiguous) {
@@ -357,7 +360,7 @@ export class CashDropService {
   }
 
   private matchThreshold() {
-    const configured = Number(this.config.get<string>("CASH_DROP_MATCH_THRESHOLD", "92"));
+    const configured = Number(this.config.get<string>("CASH_DROP_MATCH_THRESHOLD", "50"));
     return Number.isFinite(configured) ? Math.min(100, Math.max(0, configured)) : 92;
   }
 

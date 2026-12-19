@@ -13,7 +13,7 @@ export class StrowalletWebhookController {
   @HttpCode(200)
   @ApiExcludeEndpoint()
   virtualAccountHealth() {
-    return { success: true, message: "Strowallet virtual-account webhook is ready" };
+    return { success: true, message: "STW virtual-account webhook is ready" };
   }
 
   @Post("virtual-account")
@@ -32,7 +32,7 @@ export class StrowalletWebhookController {
       };
     } catch (error) {
       this.logger.error(
-        "Strowallet virtual-account webhook was acknowledged after processing failed",
+        "STW virtual-account webhook was acknowledged after processing failed",
         error instanceof Error ? error.stack : undefined
       );
       return { success: true, message: "Webhook received" };
@@ -43,7 +43,7 @@ export class StrowalletWebhookController {
   @HttpCode(200)
   @ApiExcludeEndpoint()
   bankTransferHealth() {
-    return { success: true, message: "Strowallet bank-transfer webhook is ready" };
+    return { success: true, message: "STW bank-transfer webhook is ready" };
   }
 
   @Post("bank-transfer")
@@ -62,7 +62,7 @@ export class StrowalletWebhookController {
       };
     } catch (error) {
       this.logger.error(
-        "Strowallet bank-transfer webhook was acknowledged after processing failed",
+        "STW bank-transfer webhook was acknowledged after processing failed",
         error instanceof Error ? error.stack : undefined
       );
       return { success: true, message: "Webhook received" };

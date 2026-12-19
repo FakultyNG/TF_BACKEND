@@ -7,6 +7,7 @@ import { NGN_TRANSFER_PROVIDER } from "../providers/provider.tokens";
 import { NgnTransferProviderService } from "../providers/transfers/ngn-transfer-provider.interface";
 import { WalletService } from "../wallet/wallet.service";
 import { TransactionQueryDto } from "./dto/transaction-query.dto";
+import { publicTransactionReference } from "./public-transaction-reference";
 
 @Injectable()
 export class TransactionsService {
@@ -50,6 +51,7 @@ export class TransactionsService {
     transaction = await this.reconcileNgnTransfer(transaction);
     return {
       id: transaction.id,
+      displayReference: publicTransactionReference(transaction.id),
       type: transaction.type,
       amount: transaction.amount,
       fee: transaction.fee,
@@ -72,6 +74,7 @@ export class TransactionsService {
     const transfer = this.safeTransferDetails(transaction.metadata);
     return {
       id: transaction.id,
+      displayReference: publicTransactionReference(transaction.id),
       type: transaction.type,
       amount: transaction.amount,
       fee: transaction.fee,

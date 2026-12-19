@@ -156,14 +156,14 @@ http://localhost:4000/api/v1/integration-guide
 When deployed, use the same path on the backend hostname:
 `https://<your-backend-domain>/api/v1/integration-guide`.
 
-### Stable outbound IP for Strowallet
+### Stable outbound IP for STW
 
-Strowallet applies its IP policy to the backend server that calls its API, not
-to the mobile app. On hosts with rotating outbound addresses, route Strowallet
+STW applies its IP policy to the backend server that calls its API, not
+to the mobile app. On hosts with rotating outbound addresses, route STW
 requests through a fixed-egress HTTPS proxy and allowlist that proxy IP once:
 
 ```env
-STROWALLET_HTTPS_PROXY_URL=http://username:password@proxy.example.com:8080
+STW_HTTPS_PROXY_URL=http://username:password@proxy.example.com:8080
 ```
 
 Leave the variable empty when the deployment already has a static outbound IP.
@@ -199,7 +199,7 @@ For Render staging, use `SWAGGER_ENABLED=true`, `SWAGGER_BASIC_AUTH_ENABLED=true
 - Cloudinary is the official file storage adapter. Local development without credentials returns mock secure URLs and does not store files on disk.
 - Firebase Cloud Messaging is push delivery only. TF database notifications remain the source of truth.
 - Local `.env` can keep `FCM_ENABLED=false` to avoid real Firebase sends while developing. Set it to `true` with Firebase credentials to send live pushes.
-- KYC provider is selected server-side with `KYC_PROVIDER`. Strowallet is the default; `bytid`, `prembly`, and `mock` are also supported.
+- KYC provider is selected server-side with `KYC_PROVIDER`. STW is the default; `bytid`, `prembly`, and `mock` are also supported.
 - Refresh tokens are stored only as bcrypt hashes in PostgreSQL.
 - Passcodes are stored only as bcrypt hashes in PostgreSQL.
 - BVN is stored as a SHA-256 hash, not plain text.
@@ -271,9 +271,9 @@ Set `KYC_SELFIE_MODE=static` to retain the direct camera-image face match. In
 `bytid_liveness` mode, the app camera image is reserved for the customer profile
 and CashDrop; BytID matches the passed liveness session to the BVN independently.
 
-Keep `KYC_PROVIDER=strowallet` (or omit it) to use the default Strowallet integration.
+Keep `KYC_PROVIDER=strowallet` (or omit it) to use the default STW integration.
 
-The Strowallet integration uses the live BVN details lookup (`/api/kyc_getbvn/`) so the BVN screen can return the customer's name and date of birth before selfie verification. It does not use Strowallet's OTP-oriented BVN endpoint.
+The STW integration uses the live BVN details lookup (`/api/kyc_getbvn/`) so the BVN screen can return the customer's name and date of birth before selfie verification. It does not use STW's OTP-oriented BVN endpoint.
 
 The selfie endpoint reuses the exact BVN from the preceding lookup through the short-lived server-side `kycReference` session. The app sends only `registrationToken`, `kycReference`, and `selfieImageBase64`; the backend sends the stored BVN and selfie to BytID for face matching and then removes the plain BVN from the temporary session.
 

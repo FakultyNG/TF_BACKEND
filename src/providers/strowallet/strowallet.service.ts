@@ -28,7 +28,12 @@ export class StrowalletService implements DvaProviderService, NgnTransferProvide
     private readonly config: ConfigService,
     private readonly prisma: PrismaService
   ) {
-    const proxyUrl = this.config.get<string>("STROWALLET_HTTPS_PROXY_URL")?.trim();
+    // Prefer the customer-facing STW name, while keeping the old variable as
+    // a backwards-compatible fallback for existing Railway deployments.
+    const proxyUrl = (
+      this.config.get<string>("STW_HTTPS_PROXY_URL") ||
+      this.config.get<string>("STROWALLET_HTTPS_PROXY_URL")
+    )?.trim();
     const proxyAgent = proxyUrl ? new HttpsProxyAgent(proxyUrl) : undefined;
     this.http = axios.create({
       baseURL: this.config.get<string>("STROWALLET_BASE_URL", "https://strowallet.com"),
@@ -65,7 +70,7 @@ export class StrowalletService implements DvaProviderService, NgnTransferProvide
       nestedString(raw, ["data", "account", "account_number"])
     );
     if (!accountNumber) {
-      throw new ApiException("Strowallet virtual account response did not include an account number", "STROWALLET_DVA_RESPONSE_INVALID", HttpStatus.BAD_GATEWAY);
+      throw new ApiException("STW virtual account response did not include an account number", "STROWALLET_DVA_RESPONSE_INVALID", HttpStatus.BAD_GATEWAY);
     }
     return {
       bankName: firstString(body.bankName, body.bank_name, body.bank, body.bank_name_slug) || (path.includes("sterling") ? "Sterling Bank" : "Nombank MFB"),
@@ -120,7 +125,7 @@ export class StrowalletService implements DvaProviderService, NgnTransferProvide
     }).filter((bank) => bank.code && bank.name);
     if (!banks.length) {
       throw new ApiException(
-        "Strowallet returned an empty bank list",
+        "STW returned an empty bank list",
         "STROWALLET_BANK_LIST_EMPTY",
         HttpStatus.BAD_GATEWAY
       );
@@ -169,7 +174,7 @@ export class StrowalletService implements DvaProviderService, NgnTransferProvide
     );
     if (!providerReference) {
       throw new ApiException(
-        "Strowallet verified the account but did not return the transfer reference; please select the bank and verify again",
+        "STW verified the account but did not return the transfer reference; please select the bank and verify again",
         "STROWALLET_NAME_ENQUIRY_REFERENCE_MISSING",
         HttpStatus.BAD_GATEWAY
       );
@@ -204,7 +209,7 @@ export class StrowalletService implements DvaProviderService, NgnTransferProvide
   }): Promise<NgnTransferResult> {
     if (!input.nameEnquiryReference?.trim()) {
       throw new ApiException(
-        "Strowallet did not return the name-enquiry reference required to complete this transfer",
+        "STW did not return the name-enquiry reference required to complete this transfer",
         "STROWALLET_NAME_ENQUIRY_REFERENCE_MISSING",
         HttpStatus.BAD_GATEWAY
       );
@@ -251,7 +256,7 @@ export class StrowalletService implements DvaProviderService, NgnTransferProvide
     const message = firstString(body.message, objectOrEmpty(raw).message);
     if (!truthySuccess(raw) || failureStatus(firstString(body.status, body.verification_status, message))) {
       throw new ApiException(
-        message || "Strowallet could not verify this BVN",
+      message || "STW could not verify this BVN",
         "STROWALLET_BVN_LOOKUP_FAILED",
         HttpStatus.BAD_GATEWAY
       );
@@ -288,7 +293,7 @@ export class StrowalletService implements DvaProviderService, NgnTransferProvide
     void userId;
     void context;
     throw new ApiException(
-      "Strowallet does not provide selfie face matching; configure BytID or Prembly as SELFIE_KYC_PROVIDER",
+      "STW does not provide selfie face matching; configure BytID or Prembly as SELFIE_KYC_PROVIDER",
       "STROWALLET_SELFIE_NOT_SUPPORTED",
       HttpStatus.NOT_IMPLEMENTED
     );
@@ -299,7 +304,7 @@ export class StrowalletService implements DvaProviderService, NgnTransferProvide
       provider: "strowallet",
       providerReference,
       bvnVerified: false,
-      rawProviderResponse: { providerReference, message: "Strowallet status lookup is not available in the provided docs" }
+      rawProviderResponse: { providerReference, message: "STW status lookup is not available in the provided docs" }
     };
   }
 
@@ -382,12 +387,12 @@ export class StrowalletService implements DvaProviderService, NgnTransferProvide
       const isTransferRequest = samePath(url, this.transferPath());
       throw new ApiException(
         url === this.config.get<string>("STROWALLET_BVN_DETAILS_PATH", "/api/kyc_getbvn/")
-          ? "Strowallet BVN details request failed"
+          ? "STW BVN details request failed"
           : isDvaRequest
           ? publicDvaError(message)
           : isTransferRequest
           ? publicTransferError(message)
-          : "Strowallet provider request failed",
+          : "STW provider request failed",
         isDvaRequest
           ? "STROWALLET_DVA_REQUEST_FAILED"
           : isTransferRequest
@@ -401,7 +406,7 @@ export class StrowalletService implements DvaProviderService, NgnTransferProvide
 
   private publicKey() {
     const key = this.config.get<string>("STROWALLET_PUBLIC_KEY")?.trim();
-    if (!key) throw new ApiException("Strowallet public key is not configured", "STROWALLET_CONFIG_MISSING", HttpStatus.INTERNAL_SERVER_ERROR);
+    if (!key) throw new ApiException("STW public key is not configured", "STROWALLET_CONFIG_MISSING", HttpStatus.INTERNAL_SERVER_ERROR);
     return key;
   }
 
@@ -439,7 +444,7 @@ export class StrowalletService implements DvaProviderService, NgnTransferProvide
     const explicit = this.config.get<string>("STROWALLET_VIRTUAL_ACCOUNT_WEBHOOK_URL");
     if (explicit) return explicit;
     const baseUrl = this.config.get<string>("PUBLIC_API_BASE_URL");
-    if (!baseUrl) throw new ApiException("PUBLIC_API_BASE_URL or STROWALLET_VIRTUAL_ACCOUNT_WEBHOOK_URL is required for Strowallet DVA creation", "STROWALLET_WEBHOOK_URL_MISSING", HttpStatus.INTERNAL_SERVER_ERROR);
+    if (!baseUrl) throw new ApiException("PUBLIC_API_BASE_URL or STROWALLET_VIRTUAL_ACCOUNT_WEBHOOK_URL is required for STW DVA creation", "STROWALLET_WEBHOOK_URL_MISSING", HttpStatus.INTERNAL_SERVER_ERROR);
     const apiPrefix = this.config.get<string>("API_PREFIX", "api/v1").replace(/^\/|\/$/g, "");
     return `${baseUrl.replace(/\/$/g, "")}/${apiPrefix}/webhooks/strowallet/virtual-account`;
   }
@@ -450,7 +455,7 @@ export class StrowalletService implements DvaProviderService, NgnTransferProvide
 
   private requireIdentity(identity: { firstName?: string; lastName?: string; dateOfBirth?: string; phoneNumber?: string }) {
     if (!identity.firstName || !identity.lastName || !identity.dateOfBirth) {
-      throw new ApiException("Strowallet BVN details response is missing required identity fields", "STROWALLET_BVN_DETAILS_INCOMPLETE", HttpStatus.BAD_GATEWAY);
+      throw new ApiException("STW BVN details response is missing required identity fields", "STROWALLET_BVN_DETAILS_INCOMPLETE", HttpStatus.BAD_GATEWAY);
     }
     return identity as { firstName: string; lastName: string; dateOfBirth: string; phoneNumber?: string };
   }
@@ -565,7 +570,7 @@ function stripUndefined(value?: Record<string, string | number | undefined>) {
 }
 
 function providerMessage(error: unknown) {
-  if (!axios.isAxiosError(error)) return error instanceof Error ? error.message : "Strowallet request failed";
+  if (!axios.isAxiosError(error)) return error instanceof Error ? error.message : "STW request failed";
   const axiosError = error as AxiosError<unknown>;
   return axiosError.response?.data === undefined
     ? axiosError.message
@@ -609,39 +614,39 @@ function responseProviderMessage(value: unknown): string {
     error.detail,
     errors[0],
     objectOrEmpty(errors[0]).message
-  ) || "Strowallet rejected the transfer request";
+  ) || "STW rejected the transfer request";
 }
 
 function publicTransferError(message: string) {
   const normalized = message.toLowerCase();
   if (normalized.includes("whitelist") || normalized.includes("allowlist") || normalized.includes("ip address") || normalized.includes("invalid ip")) {
-    return "Strowallet rejected this server's outbound IP; configure STROWALLET_HTTPS_PROXY_URL with a fixed-egress proxy and allowlist that IP once";
+    return "STW rejected this server's outbound IP; configure STW_HTTPS_PROXY_URL with a fixed-egress proxy and allowlist that proxy IP once";
   }
   if (normalized.includes("balance") || normalized.includes("insufficient fund")) {
-    return "Strowallet payout balance is insufficient; fund the live Strowallet account and try again";
+    return "STW payout balance is insufficient; fund the live STW account and try again";
   }
   if (normalized.includes("name") && (normalized.includes("enquiry") || normalized.includes("reference"))) {
     return "The beneficiary verification expired or was rejected; verify the account again and retry";
   }
   if (normalized.includes("unauthor") || normalized.includes("forbidden") || normalized.includes("permission") || normalized.includes("not allowed")) {
-    return `Strowallet has not authorized live bank transfers for this account: ${safeProviderReason(message)}`;
+    return `STW has not authorized live bank transfers for this account: ${safeProviderReason(message)}`;
   }
   if (normalized.includes("public key") || normalized.includes("api key") || normalized.includes("credential")) {
-    return `Strowallet rejected STROWALLET_PUBLIC_KEY: ${safeProviderReason(message)}`;
+    return `STW rejected the configured public key: ${safeProviderReason(message)}`;
   }
   if (normalized.includes("mode") || normalized.includes("sandbox") || normalized.includes("live")) {
-    return "Strowallet rejected the configured live transfer mode";
+    return "STW rejected the configured live transfer mode";
   }
   if (normalized.includes("account") && (normalized.includes("invalid") || normalized.includes("not found"))) {
-    return "Strowallet rejected the beneficiary account; verify the account and bank again";
+    return "STW rejected the beneficiary account; verify the account and bank again";
   }
   if (normalized.includes("amount") || normalized.includes("minimum") || normalized.includes("limit")) {
-    return "Strowallet rejected the transfer amount or provider limit";
+    return "STW rejected the transfer amount or provider limit";
   }
   if (normalized.includes("timeout") || normalized.includes("network") || normalized.includes("temporar") || normalized.includes("unavailable")) {
-    return "Strowallet transfer service is temporarily unavailable; please try again";
+    return "STW transfer service is temporarily unavailable; please try again";
   }
-  return "Strowallet rejected the live transfer; check payout access and provider account status";
+  return "STW rejected the live transfer; check payout access and provider account status";
 }
 
 function safeProviderReason(message: string) {
@@ -709,16 +714,16 @@ function bankSuggestionRank(name: string) {
 function publicDvaError(message: string) {
   const normalized = message.toLowerCase();
   if (normalized.includes("public key") || normalized.includes("api key") || normalized.includes("unauthor")) {
-    return "Strowallet rejected the live account credentials";
+    return "STW rejected the live account credentials";
   }
   if (normalized.includes("developer") && normalized.includes("code")) {
-    return "Strowallet requires a valid developer code for this account type";
+    return "STW requires a valid developer code for this account type";
   }
-  if (normalized.includes("email")) return "Strowallet rejected the customer email for this account";
-  if (normalized.includes("phone")) return "Strowallet rejected the customer phone number for this account";
-  if (normalized.includes("webhook")) return "Strowallet rejected the virtual-account webhook URL";
-  if (normalized.includes("mode") || normalized.includes("sandbox")) return "Strowallet rejected the configured live account mode";
-  return "Strowallet could not create the dedicated virtual account";
+  if (normalized.includes("email")) return "STW rejected the customer email for this account";
+  if (normalized.includes("phone")) return "STW rejected the customer phone number for this account";
+  if (normalized.includes("webhook")) return "STW rejected the virtual-account webhook URL";
+  if (normalized.includes("mode") || normalized.includes("sandbox")) return "STW rejected the configured live account mode";
+  return "STW could not create the dedicated virtual account";
 }
 
 function maskIdentifier(value: string) {

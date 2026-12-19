@@ -286,7 +286,7 @@ describe("Strowallet provider", () => {
       nameEnquiryReference: "name_ref_1"
     })).rejects.toMatchObject({
       code: "STROWALLET_TRANSFER_REJECTED",
-      message: "Strowallet payout balance is insufficient; fund the live Strowallet account and try again"
+      message: "STW payout balance is insufficient; fund the live STW account and try again"
     });
   });
 
@@ -315,7 +315,7 @@ describe("Strowallet provider", () => {
       nameEnquiryReference: "name_ref_1"
     })).rejects.toMatchObject({
       code: "STROWALLET_TRANSFER_REQUEST_FAILED",
-      message: "Strowallet has not authorized live bank transfers for this account: Bank transfer permission is not allowed for this API key"
+      message: "STW has not authorized live bank transfers for this account: Bank transfer permission is not allowed for this API key"
     });
   });
 
@@ -344,7 +344,7 @@ describe("Strowallet provider", () => {
       nameEnquiryReference: "name_ref_1"
     })).rejects.toMatchObject({
       code: "STROWALLET_TRANSFER_REQUEST_FAILED",
-      message: expect.stringContaining("STROWALLET_HTTPS_PROXY_URL")
+      message: expect.stringContaining("STW_HTTPS_PROXY_URL")
     });
   });
 
@@ -548,7 +548,7 @@ describe("Strowallet webhooks", () => {
     });
     expect(controller.bankTransferHealth()).toEqual({
       success: true,
-      message: "Strowallet bank-transfer webhook is ready"
+      message: "STW bank-transfer webhook is ready"
     });
   });
 
@@ -562,7 +562,7 @@ describe("Strowallet webhooks", () => {
     });
     expect(controller.virtualAccountHealth()).toEqual({
       success: true,
-      message: "Strowallet virtual-account webhook is ready"
+      message: "STW virtual-account webhook is ready"
     });
   });
 

@@ -20,7 +20,7 @@ export class StrowalletWebhookService {
   async receiveVirtualAccountCredit(payload: unknown) {
     const event = this.normalizeVirtualAccountCredit(payload);
     let verified = false;
-    let verificationError = "Strowallet virtual account webhook could not be verified";
+    let verificationError = "STW virtual account webhook could not be verified";
     try {
       verified = await this.strowallet.verifyVirtualAccountWebhook(payload);
     } catch (error) {
@@ -37,7 +37,7 @@ export class StrowalletWebhookService {
   async receiveBankTransfer(payload: unknown) {
     const event = this.normalizeBankTransfer(payload);
     let verified = false;
-    let verificationError = "Strowallet bank transfer webhook could not be verified";
+    let verificationError = "STW bank transfer webhook could not be verified";
     try {
       verified = await this.strowallet.verifyTransferWebhook(payload);
     } catch (error) {
@@ -86,7 +86,7 @@ export class StrowalletWebhookService {
         await this.logs.markDuplicate(logId);
         return { duplicate: true };
       }
-      const message = error instanceof Error ? error.message : "Strowallet webhook processing failed";
+      const message = error instanceof Error ? error.message : "STW webhook processing failed";
       await this.logs.markFailed(logId, message);
       await this.auditFailure(logId, event, message);
       throw error;
@@ -251,7 +251,7 @@ export class StrowalletWebhookService {
       });
     } else if (event.status === TransactionStatus.failed || event.status === TransactionStatus.reversed || event.status === "cancelled") {
       if (transaction.status !== TransactionStatus.reversed) {
-        await this.walletService.reverseTransaction(undefined, transaction.id, "NGN transfer reversed by Strowallet webhook");
+        await this.walletService.reverseTransaction(undefined, transaction.id, "NGN transfer reversed by STW webhook");
       }
       await this.logs.notifyUser({
         userId: transaction.userId,

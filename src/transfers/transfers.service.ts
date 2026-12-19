@@ -11,6 +11,7 @@ import { FX_PAYOUT_PROVIDER, NGN_TRANSFER_PROVIDER } from "../providers/provider
 import { NgnTransferProviderService } from "../providers/transfers/ngn-transfer-provider.interface";
 import { RedisService } from "../redis/redis.service";
 import { WalletService } from "../wallet/wallet.service";
+import { publicTransactionReference } from "../transactions/public-transaction-reference";
 import { CashBreadService } from "../wallet/cash-bread.service";
 import { FeeEntitlementsService } from "../daily-bread/fee-entitlements.service";
 import { FxTransferQuoteDto } from "./dto/fx-transfer-quote.dto";
@@ -24,6 +25,7 @@ import { InternalTransferQuoteDto } from "./dto/internal-transfer-quote.dto";
 @Injectable()
 export class TransfersService {
   private readonly quoteTtlSeconds = 600;
+  private bankLoadPromise?: Promise<Array<{ code: string; name: string }>>;
 
   constructor(
     private readonly redis: RedisService,
@@ -43,13 +45,21 @@ export class TransfersService {
   async getBanks() {
     const cached = await this.redis.getJson<Array<{ code: string; name: string }>>("banks:ngn");
     if (cached?.length) return cached;
-    const banks = await this.ngnProvider.getBanks();
-    if (banks.length) await this.redis.setJson("banks:ngn", banks, 86400);
-    return banks;
+    if (!this.bankLoadPromise) {
+      this.bankLoadPromise = this.ngnProvider.getBanks()
+        .then(async (banks) => {
+          if (banks.length) await this.redis.setJson("banks:ngn", banks, 86400);
+          return banks;
+        })
+        .finally(() => {
+          this.bankLoadPromise = undefined;
+        });
+    }
+    return this.bankLoadPromise;
   }
 
   async resolveAccount(bankCode: string, accountNumber: string, requesterUserId?: string) {
-    const account = await this.ngnProvider.resolveAccount(bankCode, accountNumber);
+    const account = await this.resolveProviderAccountCached(bankCode, accountNumber);
     const recipient = await this.findTransfaRecipient(account, requesterUserId);
     return {
       ...account,
@@ -60,9 +70,23 @@ export class TransfersService {
   }
 
   async suggestBanksByAccountNumber(accountNumber: string) {
-    const providerSuggestions = await this.ngnProvider.suggestBanksByAccountNumber(accountNumber);
+    const cacheKey = `ngn:bank-suggestions:${accountNumber}`;
+    const cached = await this.redis.getJson<Awaited<ReturnType<NgnTransferProviderService["suggestBanksByAccountNumber"]>>>(cacheKey);
+    const providerSuggestions = cached ?? await this.ngnProvider.suggestBanksByAccountNumber(accountNumber);
+    if (!cached) await this.redis.setJson(cacheKey, providerSuggestions, 3600);
     const suggestions = [...providerSuggestions].sort((left, right) => right.confidence - left.confidence).slice(0, 5);
     return { accountNumber, suggestions };
+  }
+
+  private async resolveProviderAccountCached(bankCode: string, accountNumber: string) {
+    const normalizedBankCode = bankCode.trim();
+    const normalizedAccountNumber = accountNumber.trim();
+    const cacheKey = `ngn:account-resolution:${normalizedBankCode}:${normalizedAccountNumber}`;
+    const cached = await this.redis.getJson<Awaited<ReturnType<NgnTransferProviderService["resolveAccount"]>>>(cacheKey);
+    if (cached) return cached;
+    const resolved = await this.ngnProvider.resolveAccount(normalizedBankCode, normalizedAccountNumber);
+    await this.redis.setJson(cacheKey, resolved, 60);
+    return resolved;
   }
 
   async matchContacts(userId: string, phoneNumbers: string[]) {
@@ -187,6 +211,7 @@ export class TransfersService {
     await this.redis.del(`quote:${quoteId}`);
     return {
       transactionId: result.transaction.id,
+      displayReference: publicTransactionReference(result.transaction.id),
       status: result.transaction.status,
       amount: quote.amount,
       fee: 0,
@@ -209,7 +234,7 @@ export class TransfersService {
     if (mainBalance < totalDebit && !cashBread?.cashBreadEligible) {
       throw new ApiException("Insufficient wallet balance", "INSUFFICIENT_BALANCE", HttpStatus.BAD_REQUEST);
     }
-    const account = await this.ngnProvider.resolveAccount(dto.bankCode, dto.accountNumber);
+    const account = await this.resolveProviderAccountCached(dto.bankCode, dto.accountNumber);
     const quoteId = `quote_ngn_${uuid().replace(/-/g, "").slice(0, 12)}`;
     const expiresAt = new Date(Date.now() + this.quoteTtlSeconds * 1000).toISOString();
     const quote: NgnQuote = {
@@ -297,6 +322,7 @@ export class TransfersService {
       await this.redis.del(`quote:${quoteId}`);
       return {
         transactionId: debit.transaction.id,
+        displayReference: publicTransactionReference(debit.transaction.id),
         status: providerResult.status,
         amount: quote.amount,
         fee: quote.fee,
@@ -408,6 +434,7 @@ export class TransfersService {
       await this.redis.del(`quote:${quoteId}`);
       return {
         transactionId: debit.transaction.id,
+        displayReference: publicTransactionReference(debit.transaction.id),
         status: providerResult.status,
         payoutAmount: quote.payoutAmount,
         purpose: purpose || quote.purpose,

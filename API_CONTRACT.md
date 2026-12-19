@@ -1707,6 +1707,7 @@ GET /transactions
         "fee": 0,
         "totalDebit": 50000,
         "reference": "TF-20260525-001",
+        "displayReference": "TF482",
         "counterpartyName": "John Musa",
         "counterpartyAccount": "0123456789",
         "bankName": "Access Bank",
@@ -1739,11 +1740,18 @@ GET /transactions/:id
     "currency": "NGN",
     "status": "successful",
     "reference": "TF-20260525-001",
+    "displayReference": "TF482",
     "description": "Wallet funding",
     "createdAt": "2026-05-25T10:30:00Z"
   }
 }
 ```
+
+`displayReference` is the short, customer-facing transaction reference used in
+receipts and transaction screens. It is five characters and starts with `TF`.
+The full `id` and `reference` remain internal reconciliation identifiers and
+must be used for transaction lookup, webhooks, provider reconciliation, and
+support-ticket attachment.
 
 
 # PROFILE
